@@ -39,12 +39,14 @@ async function api(action, body = null) {
 const badgeStatus = (st) => {
     const map = {
         autorizada: 'bg-emerald-100 text-emerald-800',
+        rascunho: 'bg-amber-100 text-amber-900 border border-amber-300',
         cancelada: 'bg-red-100 text-red-800',
         rejeitada: 'bg-rose-100 text-rose-800',
         faturada: 'bg-indigo-100 text-indigo-800',
         aberta: 'bg-amber-100 text-amber-800',
     };
-    return `<span class="px-2 py-0.5 rounded-full text-xs font-medium ${map[st] || 'bg-slate-100 text-slate-700'}">${esc(st)}</span>`;
+    const label = st === 'rascunho' ? 'prévia' : st;
+    return `<span class="inline-block whitespace-nowrap px-2 py-0.5 rounded-full text-xs font-medium ${map[st] || 'bg-slate-100 text-slate-700'}">${esc(label)}</span>`;
 };
 
 const titles = {
@@ -226,11 +228,56 @@ async function loadVendasTab() {
             <td class="px-4 py-2.5">${esc(v.cliente_nome || 'Consumidor Final')}</td>
             <td class="px-4 py-2.5">${badgeStatus(v.status)}</td>
             <td class="px-4 py-2.5 text-right font-medium">${fmtMoney(v.total)}</td>
-            <td class="px-4 py-2.5 text-right space-x-1.5">
-                <button onclick="emitirNota(${v.id}, '55')" class="px-2.5 py-1 rounded bg-indigo-600 text-white text-xs hover:bg-indigo-700 cursor-pointer">Emitir NF-e (55)</button>
-                <button onclick="emitirNota(${v.id}, '65')" class="px-2.5 py-1 rounded bg-emerald-600 text-white text-xs hover:bg-emerald-700 cursor-pointer">Emitir NFC-e (65)</button>
+            <td class="px-4 py-2.5 text-right space-x-1 whitespace-nowrap">
+                <button onclick="gerarPrevia(${v.id}, '55')" class="px-2.5 py-1 rounded bg-amber-500 text-white text-xs font-medium hover:bg-amber-600 cursor-pointer">Prévia NF-e (55)</button>
+                <button onclick="gerarPrevia(${v.id}, '65')" class="px-2.5 py-1 rounded bg-amber-600 text-white text-xs font-medium hover:bg-amber-700 cursor-pointer">Prévia NFC-e (65)</button>
+                <button onclick="emitirNota(${v.id}, '55')" class="px-2 py-1 rounded bg-indigo-600 text-white text-xs hover:bg-indigo-700 cursor-pointer" title="Emitir e transmitir direto sem prévia">Emitir Direto</button>
             </td>
         </tr>`).join('');
+}
+
+async function gerarPrevia(vendaId, modelo) {
+    try {
+        toast(`Gerando prévia de ${modelo === '65' ? 'NFC-e' : 'NF-e'} e validando regras fiscais...`, 'warn');
+        const res = await api('nota_previa', { venda_id: vendaId, modelo });
+        const d = res.data;
+        const erros = d.validacoes?.erros || [];
+        const avisos = d.validacoes?.avisos || [];
+        if (erros.length > 0) {
+            toast(`Prévia salva com pendências: ${erros.join(' | ')}`, 'error');
+        } else if (avisos.length > 0) {
+            toast(`${res.message} (${avisos.length} aviso(s))`, 'warn');
+        } else {
+            toast(res.message);
+        }
+        switchTab('notas');
+    } catch (e) {
+        toast(e.message, 'error');
+    }
+}
+
+async function transmitirPrevia(id) {
+    if (!confirm('Confirma a validação e transmissão oficial desta prévia para a SEFAZ-TO?')) return;
+    try {
+        toast('Assinando XML e transmitindo para SEFAZ-TO...', 'warn');
+        const res = await api('nota_transmitir_previa', { id });
+        const d = res.data;
+        toast(`${res.message} (cStat ${d.cstat || '-'} / Protocolo ${d.protocolo || '-'})`);
+        loadNotas();
+    } catch (e) {
+        toast(e.message, 'error');
+    }
+}
+
+async function descartarPrevia(id) {
+    if (!confirm('Descartar esta prévia/rascunho?')) return;
+    try {
+        const res = await api('nota_descartar_previa', { id });
+        toast(res.message);
+        loadNotas();
+    } catch (e) {
+        toast(e.message, 'error');
+    }
 }
 
 async function emitirNota(vendaId, modelo) {
@@ -255,14 +302,20 @@ async function loadNotas() {
                 <td class="px-4 py-2.5">${esc(n.cliente_nome || 'Consumidor Final')}</td>
                 <td class="px-4 py-2.5">${badgeStatus(n.status)}<div class="text-[11px] text-slate-500 mt-0.5">${esc(n.cstat || '')} ${esc(n.xmotivo || '')}</div></td>
                 <td class="px-4 py-2.5 text-right font-medium">${fmtMoney(n.valor_total)}</td>
-                <td class="px-4 py-2.5 text-right space-x-2 whitespace-nowrap">
-                    <a href="?danfe=${n.id}" target="_blank" class="text-xs text-indigo-600 hover:underline font-medium">DANFE</a>
-                    <a href="?pdf=${n.id}" class="text-xs text-rose-600 hover:underline font-medium">PDF</a>
-                    <a href="?xml=${n.id}" class="text-xs text-slate-700 hover:underline font-medium">XML</a>
-                    ${n.status === 'autorizada' ? `
-                        <button onclick="enviarCce(${n.id})" class="text-xs text-amber-700 hover:underline cursor-pointer">CC-e</button>
-                        <button onclick="cancelarNota(${n.id})" class="text-xs text-red-600 hover:underline cursor-pointer">Cancelar</button>
-                    ` : ''}
+                <td class="px-4 py-2.5 text-right">
+                    <div class="flex flex-wrap items-center justify-end gap-1.5">
+                        <a href="?danfe=${n.id}" target="_blank" class="text-xs text-indigo-600 hover:underline font-medium">DANFE</a>
+                        <a href="?pdf=${n.id}" class="text-xs text-rose-600 hover:underline font-medium">PDF</a>
+                        <a href="?xml=${n.id}" class="text-xs text-slate-700 hover:underline font-medium">XML</a>
+                        ${n.status === 'rascunho' ? `
+                            <button onclick="transmitirPrevia(${n.id})" class="px-2 py-0.5 rounded bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 cursor-pointer whitespace-nowrap">Validar e Transmitir</button>
+                            <button onclick="descartarPrevia(${n.id})" class="text-xs text-red-600 hover:underline cursor-pointer whitespace-nowrap">Descartar</button>
+                        ` : ''}
+                        ${n.status === 'autorizada' ? `
+                            <button onclick="enviarCce(${n.id})" class="text-xs text-amber-700 hover:underline cursor-pointer">CC-e</button>
+                            <button onclick="cancelarNota(${n.id})" class="text-xs text-red-600 hover:underline cursor-pointer">Cancelar</button>
+                        ` : ''}
+                    </div>
                 </td>
             </tr>`).join('')
         : '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">Nenhuma nota fiscal registrada.</td></tr>';

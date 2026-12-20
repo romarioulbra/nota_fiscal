@@ -140,7 +140,13 @@
             <!-- TAB: NOTAS -->
             <section id="tab-notas" class="tab-panel hidden space-y-6">
                 <div class="bg-white rounded-xl border border-slate-200 p-5">
-                    <h3 class="font-semibold text-sm mb-3">Consultar Chave de Acesso NF-e / NFC-e (SEFAZ-TO)</h3>
+                    <h3 class="font-semibold text-sm mb-2">Consultar Chave de Acesso NF-e / NFC-e (SEFAZ-TO)</h3>
+                    <div class="mb-3 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+                        <div class="font-semibold">Como funciona a consulta:</div>
+                        <div>&bull; <strong>Chave já cadastrada no sistema</strong> (emitida aqui ou importada via XML): exibe emitente, destinatário, itens, impostos (ICMS, PIS, COFINS, IBS/CBS/IS) e transportador completos.</div>
+                        <div>&bull; <strong>Chave nova de terceiros (sem certificado A1):</strong> a SEFAZ não disponibiliza dados completos apenas pela chave (sigilo fiscal). O sistema apenas decodifica e valida o DV da chave.</div>
+                        <div>&bull; <strong>Para puxar uma nota completa automaticamente:</strong> use a aba <strong>Importar XML</strong> abaixo ou configure um <strong>Certificado Digital A1 (.pfx)</strong> em <em>Emitente &amp; Certificado A1</em>.</div>
+                    </div>
                     <form id="form-consultar-chave" class="flex flex-wrap gap-3 items-end text-sm">
                         <div class="flex-1 min-w-[280px]">
                             <label class="block text-xs font-medium text-slate-600 mb-1">Chave de Acesso (44 dígitos, com ou sem espaços)</label>

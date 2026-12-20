@@ -380,6 +380,26 @@ if (isset($_GET['api'])) {
                 );
                 Response::ok($res, ($res['status'] === 'autorizada' ? 'Nota fiscal autorizada!' : 'Nota processada com rejeição.'));
 
+            case 'nota_previa':
+                $res = $nfService->gerarPreviaDaVenda(
+                    (int) ($body['venda_id'] ?? 0),
+                    (string) ($body['modelo'] ?? '55'),
+                    $body['natureza_operacao'] ?? null,
+                    $body['informacoes_complementares'] ?? null
+                );
+                $msg = empty($res['validacoes']['erros'])
+                    ? 'Prévia gerada e validada! Confira antes de transmitir.'
+                    : 'Prévia gerada com ' . count($res['validacoes']['erros']) . ' pendência(s) para corrigir.';
+                Response::ok($res, $msg);
+
+            case 'nota_transmitir_previa':
+                $res = $nfService->transmitirPrevia((int) ($body['id'] ?? 0));
+                Response::ok($res, ($res['status'] === 'autorizada' ? 'Prévia validada e nota fiscal autorizada!' : 'Transmissão concluída com rejeição.'));
+
+            case 'nota_descartar_previa':
+                $nfService->descartarPrevia((int) ($body['id'] ?? 0));
+                Response::ok(null, 'Prévia descartada.');
+
             case 'nota_cancelar':
                 $res = $nfService->cancelar((int) ($body['id'] ?? 0), (string) ($body['justificativa'] ?? ''));
                 Response::ok($res, $res['xmotivo'] ?? 'Solicitação enviada.');
