@@ -6,45 +6,45 @@
     <title>Comercial & NF-e Tocantins (SEFAZ-TO)</title>
     <link rel="stylesheet" href="public/css/app.css">
 </head>
-<body class="bg-slate-50 text-slate-900 min-h-screen flex">
+<body class="bg-slate-100/80 text-slate-900 min-h-screen flex antialiased">
 
     <!-- Sidebar -->
-    <aside class="w-64 bg-slate-900 text-slate-100 flex flex-col shrink-0">
-        <div class="p-5 border-b border-slate-800">
-            <div class="flex items-center gap-2.5">
-                <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-white">TO</div>
+    <aside class="w-64 bg-slate-950 text-slate-100 flex flex-col shrink-0 shadow-xl">
+        <div class="p-5 border-b border-slate-800/80">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center font-extrabold text-white shadow-md">TO</div>
                 <div>
-                    <h1 class="font-bold text-sm leading-tight">Comercial &amp; NF-e</h1>
-                    <p class="text-[11px] text-slate-400">SEFAZ-TO / SVRS 4.00</p>
+                    <h1 class="font-bold text-sm tracking-tight leading-tight">Comercial &amp; NF-e</h1>
+                    <p class="text-[11px] text-indigo-300 font-medium">SEFAZ-TO / SVRS 4.00</p>
                 </div>
             </div>
         </div>
         <nav class="p-3 space-y-1 flex-1 text-sm" id="nav-menu">
-            <button data-tab="dashboard" class="nav-btn w-full text-left px-3 py-2.5 rounded-lg bg-indigo-600 text-white font-medium cursor-pointer">Dashboard</button>
-            <button data-tab="vendas" class="nav-btn w-full text-left px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer">Vendas &amp; Pedidos</button>
-            <button data-tab="notas" class="nav-btn w-full text-left px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer">Notas Fiscais</button>
-            <button data-tab="clientes" class="nav-btn w-full text-left px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer">Clientes</button>
-            <button data-tab="produtos" class="nav-btn w-full text-left px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer">Produtos</button>
-            <button data-tab="config" class="nav-btn w-full text-left px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer">Emitente &amp; Certificado A1</button>
-            <button data-tab="logs" class="nav-btn w-full text-left px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer">Logs SEFAZ-TO</button>
+            <button data-tab="dashboard" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-xl bg-indigo-600 text-white font-medium cursor-pointer transition">Dashboard</button>
+            <button data-tab="vendas" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">Vendas &amp; Pedidos</button>
+            <button data-tab="notas" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">Notas Fiscais</button>
+            <button data-tab="clientes" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">Clientes</button>
+            <button data-tab="produtos" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">Produtos</button>
+            <button data-tab="config" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">Emitente &amp; Certificado A1</button>
+            <button data-tab="logs" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">Logs SEFAZ-TO</button>
         </nav>
-        <div class="p-4 border-t border-slate-800 text-[11px] text-slate-400">
-            Banco: <span class="text-slate-200 font-mono">comercio_nfe</span><br>
-            UF Autorizadora: <span class="text-slate-200">TO (cUF 17 / SVRS)</span>
+        <div class="p-4 border-t border-slate-800/80 bg-slate-900/60 text-[11px] text-slate-400 space-y-0.5">
+            <div>Banco: <span class="text-slate-200 font-mono">comercio_nfe</span></div>
+            <div>UF Autorizadora: <span class="text-slate-200">TO (cUF 17 / SVRS)</span></div>
         </div>
     </aside>
 
     <!-- Main -->
     <div class="flex-1 flex flex-col min-w-0">
-        <header class="bg-white border-b border-slate-200 px-6 py-3.5 flex items-center justify-between gap-4">
+        <header class="bg-white/95 backdrop-blur border-b border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
             <div>
-                <h2 id="page-title" class="text-lg font-bold text-slate-800">Dashboard</h2>
-                <p id="emitente-subtitle" class="text-xs text-slate-500">Carregando...</p>
+                <h2 id="page-title" class="text-xl font-bold tracking-tight text-slate-900">Dashboard</h2>
+                <p id="emitente-subtitle" class="text-xs text-slate-500 mt-0.5">Carregando...</p>
             </div>
-            <div class="flex items-center gap-3">
-                <span id="badge-ambiente" class="px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800">Homologação</span>
-                <span id="badge-modo" class="px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">Simulador Local</span>
-                <button id="btn-status-sefaz" class="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-700 cursor-pointer">
+            <div class="flex items-center gap-2.5">
+                <span id="badge-ambiente" class="px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">Homologação</span>
+                <span id="badge-modo" class="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200">Simulador Local</span>
+                <button id="btn-status-sefaz" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer transition shadow-sm">
                     Testar Status SEFAZ-TO
                 </button>
             </div>

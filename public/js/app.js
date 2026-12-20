@@ -107,11 +107,11 @@ async function loadDashboard() {
     updateHeader(data.emitente);
     const s = data.stats;
     document.getElementById('dashboard-stats').innerHTML = `
-        <div class="bg-white rounded-xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Clientes Ativos</div><div class="text-2xl font-bold mt-1">${s.clientes}</div></div>
-        <div class="bg-white rounded-xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Produtos</div><div class="text-2xl font-bold mt-1">${s.produtos}</div></div>
-        <div class="bg-white rounded-xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Vendas Abertas</div><div class="text-2xl font-bold mt-1 text-amber-600">${s.vendas_abertas}</div></div>
-        <div class="bg-white rounded-xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Notas Autorizadas</div><div class="text-2xl font-bold mt-1 text-emerald-600">${s.notas_autorizadas}</div></div>
-        <div class="bg-white rounded-xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Total Faturado</div><div class="text-xl font-bold mt-1 text-indigo-700">${fmtMoney(s.total_faturado)}</div></div>
+        <div class="bg-white rounded-xl border border-slate-200 border-t-4 border-t-slate-600 p-4 shadow-sm"><div class="text-xs font-medium text-slate-500 uppercase tracking-wide">Clientes Ativos</div><div class="text-2xl font-extrabold mt-1 text-slate-800">${s.clientes}</div></div>
+        <div class="bg-white rounded-xl border border-slate-200 border-t-4 border-t-sky-500 p-4 shadow-sm"><div class="text-xs font-medium text-slate-500 uppercase tracking-wide">Produtos</div><div class="text-2xl font-extrabold mt-1 text-slate-800">${s.produtos}</div></div>
+        <div class="bg-white rounded-xl border border-slate-200 border-t-4 border-t-amber-500 p-4 shadow-sm"><div class="text-xs font-medium text-slate-500 uppercase tracking-wide">Vendas Abertas</div><div class="text-2xl font-extrabold mt-1 text-amber-600">${s.vendas_abertas}</div></div>
+        <div class="bg-white rounded-xl border border-slate-200 border-t-4 border-t-emerald-500 p-4 shadow-sm"><div class="text-xs font-medium text-slate-500 uppercase tracking-wide">Notas Autorizadas</div><div class="text-2xl font-extrabold mt-1 text-emerald-600">${s.notas_autorizadas}</div></div>
+        <div class="bg-white rounded-xl border border-slate-200 border-t-4 border-t-indigo-600 p-4 shadow-sm"><div class="text-xs font-medium text-slate-500 uppercase tracking-wide">Total Faturado</div><div class="text-xl font-extrabold mt-1 text-indigo-700">${fmtMoney(s.total_faturado)}</div></div>
     `;
     const body = document.getElementById('dashboard-notas-body');
     body.innerHTML = data.ultimas_notas.length
@@ -450,6 +450,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const res = await api('emitente_save', payload);
             updateHeader(res.data);
+            e.target.reset();
             toast(res.message);
         } catch (err) {
             toast(err.message, 'error');
