@@ -1,3 +1,52 @@
 @import "tailwindcss";
 @source "../views";
 @source "../public/js";
+
+@keyframes panelFadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+@keyframes toastSlideIn {
+    from { opacity: 0; transform: translateY(14px) scale(0.96); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.tab-panel:not(.hidden) {
+    animation: panelFadeIn 0.22s ease-out;
+}
+#toast:not(.hidden) {
+    animation: toastSlideIn 0.22s ease-out;
+}
+[data-tip] {
+    position: relative;
+}
+[data-tip]::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: calc(100% + 6px);
+    left: 50%;
+    transform: translateX(-50%) translateY(4px);
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    color: #fff;
+    background: var(--tip-bg, #312e81);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    z-index: 40;
+}
+[data-tip]:hover::after {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+}
+.tip-indigo { --tip-bg: #4f46e5; }
+.tip-rose { --tip-bg: #e11d48; }
+.tip-slate { --tip-bg: #334155; }
+.tip-emerald { --tip-bg: #059669; }
+.tip-amber { --tip-bg: #d97706; }
+.tip-red { --tip-bg: #dc2626; }
+

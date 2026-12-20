@@ -20,13 +20,34 @@
             </div>
         </div>
         <nav class="p-3 space-y-1 flex-1 text-sm" id="nav-menu">
-            <button data-tab="dashboard" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-xl bg-indigo-600 text-white font-medium cursor-pointer transition">Dashboard</button>
-            <button data-tab="vendas" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">Vendas &amp; Pedidos</button>
-            <button data-tab="notas" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">Notas Fiscais</button>
-            <button data-tab="clientes" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">Clientes</button>
-            <button data-tab="produtos" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">Produtos</button>
-            <button data-tab="config" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">Emitente &amp; Certificado A1</button>
-            <button data-tab="logs" class="nav-btn w-full text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">Logs SEFAZ-TO</button>
+            <button data-tab="dashboard" class="nav-btn w-full flex items-center gap-2.5 text-left px-3.5 py-2.5 rounded-xl bg-indigo-600 text-white font-medium cursor-pointer transition">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0h6"/></svg>
+                <span>Dashboard</span>
+            </button>
+            <button data-tab="vendas" class="nav-btn w-full flex items-center gap-2.5 text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2 9m12-9l2 9M9 21a1 1 0 100-2 1 1 0 000 2zm8 0a1 1 0 100-2 1 1 0 000 2z"/></svg>
+                <span>Vendas &amp; Pedidos</span>
+            </button>
+            <button data-tab="notas" class="nav-btn w-full flex items-center gap-2.5 text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                <span>Notas Fiscais</span>
+            </button>
+            <button data-tab="clientes" class="nav-btn w-full flex items-center gap-2.5 text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m9-4a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                <span>Clientes</span>
+            </button>
+            <button data-tab="produtos" class="nav-btn w-full flex items-center gap-2.5 text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10"/></svg>
+                <span>Produtos</span>
+            </button>
+            <button data-tab="config" class="nav-btn w-full flex items-center gap-2.5 text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                <span>Emitente &amp; Certificado A1</span>
+            </button>
+            <button data-tab="logs" class="nav-btn w-full flex items-center gap-2.5 text-left px-3.5 py-2.5 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer transition">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+                <span>Logs SEFAZ-TO</span>
+            </button>
         </nav>
         <div class="p-4 border-t border-slate-800/80 bg-slate-900/60 text-[11px] text-slate-400 space-y-0.5">
             <div>Banco: <span class="text-slate-200 font-mono">comercio_nfe</span></div>
@@ -177,8 +198,11 @@
                         <div id="resultado-pdf" class="hidden mt-4 p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs"></div>
                     </div>
                 </div>
-                <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                    <div class="px-5 py-3.5 border-b border-slate-200 font-semibold text-sm">Notas Fiscais Emitidas (NF-e 55 / NFC-e 65)</div>
+                <div class="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+                    <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-semibold text-sm">Notas Fiscais Emitidas (NF-e 55 / NFC-e 65)</span>
+                        <input type="search" data-filter-table="notas-body" placeholder="Filtrar por nº, chave, cliente..." class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-sm text-left">
                             <thead class="bg-slate-50 text-xs text-slate-500 uppercase">
@@ -489,7 +513,8 @@
                             <label class="block text-xs font-medium text-slate-600 mb-1">CSC / Token NFC-e SEFAZ-TO</label>
                             <input name="csc" class="w-full rounded-lg border border-slate-300 px-3 py-2">
                         </div>
-                        <div class="md:col-span-4 flex justify-end pt-1">
+                        <div class="md:col-span-4 flex justify-end gap-2 pt-1">
+                            <button type="button" onclick="this.form.reset()" class="px-4 py-2 rounded-lg bg-slate-200 text-slate-700 font-medium hover:bg-slate-300 cursor-pointer">Limpar Campos</button>
                             <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700 cursor-pointer">Salvar Configurações</button>
                         </div>
                     </form>

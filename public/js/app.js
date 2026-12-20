@@ -121,10 +121,12 @@ async function loadDashboard() {
                 <td class="px-4 py-2.5">${esc(n.cliente_nome || 'Consumidor Final')}</td>
                 <td class="px-4 py-2.5">${badgeStatus(n.status)}</td>
                 <td class="px-4 py-2.5 text-right font-medium">${fmtMoney(n.valor_total)}</td>
-                <td class="px-4 py-2.5 text-right space-x-2">
-                    <a href="?danfe=${n.id}" target="_blank" class="text-xs text-indigo-600 hover:underline">DANFE</a>
-                    <a href="?pdf=${n.id}" class="text-xs text-rose-600 hover:underline">PDF</a>
-                    <a href="?xml=${n.id}" class="text-xs text-slate-600 hover:underline">XML</a>
+                <td class="px-4 py-2.5 text-right">
+                    <div class="inline-flex items-center gap-1">
+                        <a href="?danfe=${n.id}" target="_blank" data-tip="Visualizar DANFE" class="tip-indigo p-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg></a>
+                        <a href="?pdf=${n.id}" data-tip="Baixar PDF" class="tip-rose p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg></a>
+                        <a href="?xml=${n.id}" data-tip="Baixar XML" class="tip-slate p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg></a>
+                    </div>
                 </td>
             </tr>`).join('')
         : '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400 text-sm">Nenhuma nota emitida ainda. Vá em <strong>Vendas &amp; Pedidos</strong> e clique em Emitir NF-e / NFC-e.</td></tr>';
@@ -138,7 +140,7 @@ async function loadClientes() {
             <td class="px-4 py-2.5 font-mono text-xs">${esc(c.cpf_cnpj)}</td>
             <td class="px-4 py-2.5 font-medium">${esc(c.nome_razao)}</td>
             <td class="px-4 py-2.5">${esc(c.municipio)}/${esc(c.uf)}</td>
-            <td class="px-4 py-2.5 text-right"><button onclick="deleteCliente(${c.id})" class="text-xs text-red-600 hover:underline cursor-pointer">Excluir</button></td>
+            <td class="px-4 py-2.5 text-right"><button onclick="deleteCliente(${c.id})" data-tip="Excluir Cliente" class="tip-red p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button></td>
         </tr>`).join('');
 }
 
@@ -164,7 +166,7 @@ async function loadProdutos() {
             <td class="px-4 py-2.5 text-xs whitespace-nowrap">${esc(p.csosn)} / ${esc(p.cst_icms)}</td>
             <td class="px-4 py-2.5 text-xs font-mono text-indigo-700 whitespace-nowrap">${ibs}% / ${cbs}% / ${isv}%</td>
             <td class="px-4 py-2.5 text-right font-medium whitespace-nowrap">${fmtMoney(p.valor_unitario)}</td>
-            <td class="px-4 py-2.5 text-right whitespace-nowrap"><button onclick="deleteProduto(${p.id})" class="text-xs text-red-600 hover:underline cursor-pointer">Excluir</button></td>
+            <td class="px-4 py-2.5 text-right whitespace-nowrap"><button onclick="deleteProduto(${p.id})" data-tip="Excluir Produto" class="tip-red p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button></td>
         </tr>`;
     }).join('');
 }
@@ -303,17 +305,17 @@ async function loadNotas() {
                 <td class="px-4 py-2.5">${badgeStatus(n.status)}<div class="text-[11px] text-slate-500 mt-0.5">${esc(n.cstat || '')} ${esc(n.xmotivo || '')}</div></td>
                 <td class="px-4 py-2.5 text-right font-medium">${fmtMoney(n.valor_total)}</td>
                 <td class="px-4 py-2.5 text-right">
-                    <div class="flex flex-wrap items-center justify-end gap-1.5">
-                        <a href="?danfe=${n.id}" target="_blank" class="text-xs text-indigo-600 hover:underline font-medium">DANFE</a>
-                        <a href="?pdf=${n.id}" class="text-xs text-rose-600 hover:underline font-medium">PDF</a>
-                        <a href="?xml=${n.id}" class="text-xs text-slate-700 hover:underline font-medium">XML</a>
+                    <div class="inline-flex flex-wrap items-center justify-end gap-1">
+                        <a href="?danfe=${n.id}" target="_blank" data-tip="Visualizar DANFE" class="tip-indigo p-1.5 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg></a>
+                        <a href="?pdf=${n.id}" data-tip="Baixar PDF" class="tip-rose p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg></a>
+                        <a href="?xml=${n.id}" data-tip="Baixar XML" class="tip-slate p-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"/></svg></a>
                         ${n.status === 'rascunho' ? `
-                            <button onclick="transmitirPrevia(${n.id})" class="px-2 py-0.5 rounded bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 cursor-pointer whitespace-nowrap">Validar e Transmitir</button>
-                            <button onclick="descartarPrevia(${n.id})" class="text-xs text-red-600 hover:underline cursor-pointer whitespace-nowrap">Descartar</button>
+                            <button onclick="transmitirPrevia(${n.id})" data-tip="Validar e Transmitir" class="tip-emerald p-1.5 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg></button>
+                            <button onclick="descartarPrevia(${n.id})" data-tip="Descartar Prévia" class="tip-red p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg></button>
                         ` : ''}
                         ${n.status === 'autorizada' ? `
-                            <button onclick="enviarCce(${n.id})" class="text-xs text-amber-700 hover:underline cursor-pointer">CC-e</button>
-                            <button onclick="cancelarNota(${n.id})" class="text-xs text-red-600 hover:underline cursor-pointer">Cancelar</button>
+                            <button onclick="enviarCce(${n.id})" data-tip="Carta de Correção (CC-e)" class="tip-amber p-1.5 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-100 cursor-pointer transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg></button>
+                            <button onclick="cancelarNota(${n.id})" data-tip="Cancelar NF-e" class="tip-red p-1.5 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer transition"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg></button>
                         ` : ''}
                     </div>
                 </td>
@@ -827,6 +829,17 @@ document.addEventListener('DOMContentLoaded', () => {
             box.classList.add('hidden');
             toast(err.message, 'error');
         }
+    });
+
+    document.querySelectorAll('[data-filter-table]').forEach((input) => {
+        input.addEventListener('input', () => {
+            const tbody = document.getElementById(input.dataset.filterTable);
+            if (!tbody) return;
+            const term = input.value.trim().toLowerCase();
+            tbody.querySelectorAll('tr').forEach((tr) => {
+                tr.style.display = term === '' || tr.textContent.toLowerCase().includes(term) ? '' : 'none';
+            });
+        });
     });
 
     loadDashboard();
