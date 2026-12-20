@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comercial & NF-e Tocantins (SEFAZ-TO)</title>
+    <link rel="stylesheet" href="public/css/app.css">
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex">
+
+    <!-- Sidebar -->
+    <aside class="w-64 bg-slate-900 text-slate-100 flex flex-col shrink-0">
+        <div class="p-5 border-b border-slate-800">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-white">TO</div>
+                <div>
+                    <h1 class="font-bold text-sm leading-tight">Comercial &amp; NF-e</h1>
+                    <p class="text-[11px] text-slate-400">SEFAZ-TO / SVRS 4.00</p>
+                </div>
+            </div>
+        </div>
+        <nav class="p-3 space-y-1 flex-1 text-sm" id="nav-menu">
+            <button data-tab="dashboard" class="nav-btn w-full text-left px-3 py-2.5 rounded-lg bg-indigo-600 text-white font-medium cursor-pointer">Dashboard</button>
+            <button data-tab="vendas" class="nav-btn w-full text-left px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer">Vendas &amp; Pedidos</button>
+            <button data-tab="notas" class="nav-btn w-full text-left px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer">Notas Fiscais</button>
+            <button data-tab="clientes" class="nav-btn w-full text-left px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer">Clientes</button>
+            <button data-tab="produtos" class="nav-btn w-full text-left px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer">Produtos</button>
+            <button data-tab="config" class="nav-btn w-full text-left px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer">Emitente &amp; Certificado A1</button>
+            <button data-tab="logs" class="nav-btn w-full text-left px-3 py-2.5 rounded-lg text-slate-300 hover:bg-slate-800 cursor-pointer">Logs SEFAZ-TO</button>
+        </nav>
+        <div class="p-4 border-t border-slate-800 text-[11px] text-slate-400">
+            Banco: <span class="text-slate-200 font-mono">comercio_nfe</span><br>
+            UF Autorizadora: <span class="text-slate-200">TO (cUF 17 / SVRS)</span>
+        </div>
+    </aside>
+
+    <!-- Main -->
+    <div class="flex-1 flex flex-col min-w-0">
+        <header class="bg-white border-b border-slate-200 px-6 py-3.5 flex items-center justify-between gap-4">
+            <div>
+                <h2 id="page-title" class="text-lg font-bold text-slate-800">Dashboard</h2>
+                <p id="emitente-subtitle" class="text-xs text-slate-500">Carregando...</p>
+            </div>
+            <div class="flex items-center gap-3">
+                <span id="badge-ambiente" class="px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800">Homologação</span>
+                <span id="badge-modo" class="px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">Simulador Local</span>
+                <button id="btn-status-sefaz" class="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-700 cursor-pointer">
+                    Testar Status SEFAZ-TO
+                </button>
+            </div>
+        </header>
+
+        <main class="p-6 flex-1 overflow-y-auto">
+            <!-- Toast -->
+            <div id="toast" class="hidden fixed bottom-5 right-5 z-50 max-w-md px-4 py-3 rounded-lg shadow-lg text-sm font-medium text-white"></div>
+
+            <!-- TAB: DASHBOARD -->
+            <section id="tab-dashboard" class="tab-panel space-y-6">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4" id="dashboard-stats"></div>
+                <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+                        <h3 class="font-semibold text-sm text-slate-800">Últimas Notas Fiscais</h3>
+                        <button onclick="switchTab('notas')" class="text-xs text-indigo-600 hover:underline font-medium cursor-pointer">Ver todas &rarr;</button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-50 text-xs text-slate-500 uppercase">
+                                <tr>
+                                    <th class="px-4 py-2.5">Modelo / Nº</th>
+                                    <th class="px-4 py-2.5">Cliente</th>
+                                    <th class="px-4 py-2.5">Status</th>
+                                    <th class="px-4 py-2.5 text-right">Valor</th>
+                                    <th class="px-4 py-2.5 text-right">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dashboard-notas-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB: VENDAS -->
+            <section id="tab-vendas" class="tab-panel hidden space-y-6">
+                <div class="bg-white rounded-xl border border-slate-200 p-5">
+                    <h3 class="font-semibold text-sm mb-4">Nova Venda / Pedido Comercial</h3>
+                    <form id="form-venda" class="space-y-4">
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Cliente</label>
+                                <select id="venda-cliente" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Forma de Pagamento</label>
+                                <select id="venda-pagamento" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                                    <option value="17">17 - PIX</option>
+                                    <option value="01">01 - Dinheiro</option>
+                                    <option value="03">03 - Cartão de Crédito</option>
+                                    <option value="04">04 - Cartão de Débito</option>
+                                    <option value="99">99 - Outros</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Desconto (R$)</label>
+                                <input id="venda-desconto" type="number" step="0.01" value="0" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                            </div>
+                        </div>
+                        <div class="border border-slate-200 rounded-lg p-3 bg-slate-50 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-semibold text-slate-700">Itens da Venda</span>
+                                <button type="button" id="btn-add-item" class="text-xs px-2.5 py-1 rounded bg-slate-800 text-white hover:bg-slate-700 cursor-pointer">+ Adicionar Produto</button>
+                            </div>
+                            <div id="venda-itens-list" class="space-y-2"></div>
+                        </div>
+                        <div class="flex items-center justify-between">
+                            <div class="text-sm font-bold">Total Estimado: <span id="venda-total-preview" class="text-indigo-700">R$ 0,00</span></div>
+                            <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 cursor-pointer">Salvar Venda</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-slate-200 font-semibold text-sm">Pedidos / Vendas Registradas</div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-50 text-xs text-slate-500 uppercase">
+                                <tr>
+                                    <th class="px-4 py-2.5">Pedido</th>
+                                    <th class="px-4 py-2.5">Cliente</th>
+                                    <th class="px-4 py-2.5">Status</th>
+                                    <th class="px-4 py-2.5 text-right">Total</th>
+                                    <th class="px-4 py-2.5 text-right">Emitir Fiscal</th>
+                                </tr>
+                            </thead>
+                            <tbody id="vendas-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB: NOTAS -->
+            <section id="tab-notas" class="tab-panel hidden space-y-6">
+                <div class="bg-white rounded-xl border border-slate-200 p-5">
+                    <h3 class="font-semibold text-sm mb-3">Consultar Chave de Acesso NF-e / NFC-e (SEFAZ-TO)</h3>
+                    <form id="form-consultar-chave" class="flex flex-wrap gap-3 items-end text-sm">
+                        <div class="flex-1 min-w-[280px]">
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Chave de Acesso (44 dígitos, com ou sem espaços)</label>
+                            <input id="input-chave-consulta" placeholder="Ex: 1726 0836 3937 3300 0180 5500 1000 0001 7112 6762 2284" required class="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs">
+                        </div>
+                        <button type="submit" class="px-4 py-2 rounded-lg bg-slate-900 text-white font-medium hover:bg-slate-700 cursor-pointer">Consultar Chave</button>
+                    </form>
+                    <div id="resultado-chave" class="hidden mt-4 p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs"></div>
+                </div>
+                <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-slate-200 font-semibold text-sm">Notas Fiscais Emitidas (NF-e 55 / NFC-e 65)</div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-slate-50 text-xs text-slate-500 uppercase">
+                                <tr>
+                                    <th class="px-4 py-2.5">Mod / Nº / Série</th>
+                                    <th class="px-4 py-2.5">Chave de Acesso</th>
+                                    <th class="px-4 py-2.5">Cliente</th>
+                                    <th class="px-4 py-2.5">Status / cStat</th>
+                                    <th class="px-4 py-2.5 text-right">Valor</th>
+                                    <th class="px-4 py-2.5 text-right">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="notas-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB: CLIENTES -->
+            <section id="tab-clientes" class="tab-panel hidden space-y-6">
+                <div class="bg-white rounded-xl border border-slate-200 p-5">
+                    <h3 class="font-semibold text-sm mb-4">Cadastrar Cliente</h3>
+                    <form id="form-cliente" class="grid grid-cols-1 md:grid-cols-4 gap-3 text-sm">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">CPF / CNPJ *</label>
+                            <div class="flex gap-1.5">
+                                <input name="cpf_cnpj" id="cli-doc" placeholder="Somente números" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                <button type="button" id="btn-buscar-cnpj-cli" title="Consultar CNPJ" class="px-2.5 py-2 rounded-lg bg-slate-800 text-white text-xs font-medium hover:bg-slate-700 cursor-pointer shrink-0">Buscar</button>
+                            </div>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Nome / Razão Social *</label>
+                            <input name="nome_razao" placeholder="Nome completo ou razão social" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Indicador IE</label>
+                            <select name="ind_ie_dest" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                <option value="9">9 - Não Contribuinte</option>
+                                <option value="1">1 - Contribuinte ICMS</option>
+                                <option value="2">2 - Isento</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Inscrição Estadual</label>
+                            <input name="ie" placeholder="Se contribuinte" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">E-mail</label>
+                            <input name="email" type="email" placeholder="cliente@email.com" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">CEP *</label>
+                            <input name="cep" placeholder="77001002" value="77001002" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Logradouro *</label>
+                            <input name="logradouro" placeholder="Rua / Avenida / Quadra" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Número *</label>
+                            <input name="numero" placeholder="S/N" value="S/N" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Bairro *</label>
+                            <input name="bairro" placeholder="CENTRO" value="CENTRO" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Município *</label>
+                            <input name="municipio" placeholder="Palmas" value="Palmas" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <div class="col-span-2">
+                                <label class="block text-xs font-medium text-slate-600 mb-1">Cód. IBGE *</label>
+                                <input name="codigo_municipio_ibge" placeholder="1721000" value="1721000" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-medium text-slate-600 mb-1">UF *</label>
+                                <input name="uf" placeholder="TO" value="TO" maxlength="2" required class="w-full rounded-lg border border-slate-300 px-3 py-2 uppercase">
+                            </div>
+                        </div>
+                        <div class="md:col-span-4 flex justify-end pt-1">
+                            <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700 cursor-pointer">Salvar Cliente</button>
+                        </div>
+                    </form>
+                </div>
+                <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                    <table class="w-full text-sm text-left">
+                        <thead class="bg-slate-50 text-xs text-slate-500 uppercase">
+                            <tr>
+                                <th class="px-4 py-2.5">CPF/CNPJ</th>
+                                <th class="px-4 py-2.5">Nome / Razão</th>
+                                <th class="px-4 py-2.5">Município/UF</th>
+                                <th class="px-4 py-2.5 text-right">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="clientes-body" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- TAB: PRODUTOS -->
+            <section id="tab-produtos" class="tab-panel hidden space-y-6">
+                <div class="bg-white rounded-xl border border-slate-200 p-5">
+                    <h3 class="font-semibold text-sm mb-3">Cadastrar Produto (com regras fiscais e Reforma Tributária IBS/CBS/IS)</h3>
+                    <div id="prod-fiscal-status" class="hidden mb-4 p-3 rounded-lg bg-indigo-50 border border-indigo-200 text-xs text-slate-700 space-y-1"></div>
+                    <form id="form-produto" class="grid grid-cols-1 md:grid-cols-4 gap-3 text-sm">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Código Interno *</label>
+                            <input name="codigo" placeholder="Ex: PROD-005" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Descrição do Produto *</label>
+                            <div class="flex gap-1.5">
+                                <input name="descricao" id="prod-desc" placeholder="Nome comercial do produto" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                <button type="button" id="btn-auto-desc" class="px-2.5 py-2 rounded-lg bg-indigo-600 text-white text-xs font-medium hover:bg-indigo-700 cursor-pointer shrink-0">Auto-preencher</button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">NCM (8 dígitos — busca automática) *</label>
+                            <input name="ncm" id="prod-ncm" list="ncm-list" placeholder="Ex: 8471 ou teclado" maxlength="8" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                            <datalist id="ncm-list"></datalist>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">GTIN / EAN (código de barras)</label>
+                            <div class="flex gap-1.5">
+                                <input name="ean" id="prod-gtin" placeholder="Ex: 7891000315507" maxlength="14" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                <button type="button" id="btn-buscar-gtin" class="px-2.5 py-2 rounded-lg bg-slate-800 text-white text-xs font-medium hover:bg-slate-700 cursor-pointer shrink-0">Buscar</button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">CEST (7 dígitos — busca automática)</label>
+                            <input name="cest" id="prod-cest" list="cest-list" placeholder="Ex: 2102900 ou 8471" maxlength="7" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                            <datalist id="cest-list"></datalist>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">CFOP Interno (TO) *</label>
+                            <input name="cfop_padrao" value="5102" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">CFOP Interestadual *</label>
+                            <input name="cfop_interestadual" value="6102" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Unidade *</label>
+                            <input name="unidade" value="UN" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Valor Unitário (R$) *</label>
+                            <input name="valor_unitario" type="number" step="0.01" placeholder="0.00" required class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">CSOSN (Simples Nacional)</label>
+                            <input name="csosn" value="102" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">CST ICMS (Regime Normal)</label>
+                            <input name="cst_icms" value="00" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Alíquota ICMS (%)</label>
+                            <input name="aliq_icms" type="number" step="0.01" value="18" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Estoque Atual</label>
+                            <input name="estoque_atual" type="number" step="0.001" value="10" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+
+                        <div class="md:col-span-4 border-t border-slate-200 pt-3 mt-1">
+                            <p class="text-xs font-semibold text-indigo-700 mb-2">Novos Impostos — Reforma Tributária (IBS / CBS / IS)</p>
+                            <div class="grid grid-cols-2 md:grid-cols-6 gap-3">
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">CST IBS/CBS</label>
+                                    <input name="cst_ibscbs" value="000" maxlength="3" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">cClassTrib</label>
+                                    <input name="cclasstrib" value="000001" maxlength="6" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">Alíq. IBS UF (%)</label>
+                                    <input name="aliq_ibs_uf" type="number" step="0.01" value="0.10" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">Alíq. IBS Mun (%)</label>
+                                    <input name="aliq_ibs_mun" type="number" step="0.01" value="0.00" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">Alíq. CBS (%)</label>
+                                    <input name="aliq_cbs" type="number" step="0.01" value="0.90" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-medium text-slate-600 mb-1">Alíq. IS (%)</label>
+                                    <input name="aliq_is" type="number" step="0.01" value="0.00" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="md:col-span-4 flex justify-end pt-1">
+                            <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700 cursor-pointer">Salvar Produto</button>
+                        </div>
+                    </form>
+                </div>
+                <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                    <table class="w-full text-sm text-left">
+                        <thead class="bg-slate-50 text-xs text-slate-500 uppercase">
+                            <tr>
+                                <th class="px-4 py-2.5">Código</th>
+                                <th class="px-4 py-2.5">Descrição</th>
+                                <th class="px-4 py-2.5">NCM / CFOP</th>
+                                <th class="px-4 py-2.5">CSOSN/CST</th>
+                                <th class="px-4 py-2.5">IBS / CBS / IS</th>
+                                <th class="px-4 py-2.5 text-right">Preço</th>
+                                <th class="px-4 py-2.5 text-right">Ações</th>
+                            </tr>
+                        </thead>
+                        <tbody id="produtos-body" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- TAB: CONFIG EMITENTE & CERTIFICADO A1 -->
+            <section id="tab-config" class="tab-panel hidden space-y-6">
+                <div class="bg-white rounded-xl border border-slate-200 p-5">
+                    <h3 class="font-semibold text-sm mb-4">Dados do Emitente &amp; Parâmetros SEFAZ-TO</h3>
+                    <form id="form-emitente" class="grid grid-cols-1 md:grid-cols-4 gap-3 text-sm">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">CNPJ</label>
+                            <div class="flex gap-1.5">
+                                <input name="cnpj" id="emit-cnpj" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                <button type="button" id="btn-buscar-cnpj-emit" title="Consultar CNPJ" class="px-2.5 py-2 rounded-lg bg-slate-800 text-white text-xs font-medium hover:bg-slate-700 cursor-pointer shrink-0">Buscar</button>
+                            </div>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Razão Social</label>
+                            <input name="razao_social" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Inscrição Estadual (TO)</label>
+                            <input name="ie" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Nome Fantasia</label>
+                            <input name="nome_fantasia" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Regime Tributário (CRT)</label>
+                            <select name="crt" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                <option value="1">1 - Simples Nacional</option>
+                                <option value="2">2 - Simples Nacional Excesso</option>
+                                <option value="3">3 - Regime Normal</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">CEP</label>
+                            <input name="cep" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Logradouro</label>
+                            <input name="logradouro" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Número</label>
+                            <input name="numero" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Bairro</label>
+                            <input name="bairro" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Município</label>
+                            <input name="municipio" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Código IBGE</label>
+                            <input name="codigo_municipio_ibge" placeholder="Ex: 1721000" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">UF</label>
+                            <input name="uf" maxlength="2" class="w-full rounded-lg border border-slate-300 px-3 py-2 uppercase">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Ambiente SEFAZ-TO</label>
+                            <select name="ambiente" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                <option value="2">2 - Homologação (Testes)</option>
+                                <option value="1">1 - Produção (Validade Fiscal)</option>
+                            </select>
+                        </div>
+                        <div class="md:col-span-2">
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Modo de Comunicação</label>
+                            <select name="modo_simulacao" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                                <option value="1">Simulador Local (sem certificado A1)</option>
+                                <option value="0">Comunicação Real SEFAZ-TO / SVRS (exige A1 .pfx)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Série NF-e (Mod 55)</label>
+                            <input name="serie_nfe" type="number" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">Série NFC-e (Mod 65)</label>
+                            <input name="serie_nfce" type="number" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-600 mb-1">ID CSC (NFC-e)</label>
+                            <input name="id_csc" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div class="md:col-span-3">
+                            <label class="block text-xs font-medium text-slate-600 mb-1">CSC / Token NFC-e SEFAZ-TO</label>
+                            <input name="csc" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+                        </div>
+                        <div class="md:col-span-4 flex justify-end pt-1">
+                            <button type="submit" class="px-4 py-2 rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700 cursor-pointer">Salvar Configurações</button>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="bg-white rounded-xl border border-slate-200 p-5">
+                    <h3 class="font-semibold text-sm mb-2">Certificado Digital A1 (.pfx / .p12)</h3>
+                    <p id="cert-status-info" class="text-xs text-slate-600 mb-3">Nenhum certificado enviado.</p>
+                    <form id="form-cert" class="flex flex-wrap items-center gap-3 text-sm">
+                        <input type="file" name="pfx" accept=".pfx,.p12" required class="text-xs">
+                        <input type="password" name="senha" placeholder="Senha do Certificado A1" required class="rounded-lg border border-slate-300 px-3 py-1.5">
+                        <button type="submit" class="px-4 py-1.5 rounded-lg bg-slate-900 text-white font-medium hover:bg-slate-700 cursor-pointer">Validar e Enviar A1</button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- TAB: LOGS SEFAZ -->
+            <section id="tab-logs" class="tab-panel hidden">
+                <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-slate-200 font-semibold text-sm">Logs de Comunicação SEFAZ-TO (SVRS)</div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-slate-50 text-slate-500 uppercase">
+                                <tr>
+                                    <th class="px-4 py-2.5">Data</th>
+                                    <th class="px-4 py-2.5">Serviço</th>
+                                    <th class="px-4 py-2.5">Amb</th>
+                                    <th class="px-4 py-2.5">cStat</th>
+                                    <th class="px-4 py-2.5">Retorno</th>
+                                    <th class="px-4 py-2.5">Tempo</th>
+                                    <th class="px-4 py-2.5">Endpoint</th>
+                                </tr>
+                            </thead>
+                            <tbody id="logs-body" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="public/js/app.js"></script>
+</body>
+</html>

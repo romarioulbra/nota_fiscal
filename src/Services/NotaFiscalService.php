@@ -1,0 +1,478 @@
+<?php
+
+declare(strict_types=1);
+
+namespace NotaFiscal\Services;
+
+use NotaFiscal\Core\Validator;
+use NotaFiscal\Sefaz\Certificate;
+use NotaFiscal\Sefaz\NfeBuilder;
+use NotaFiscal\Sefaz\SefazClient;
+use NotaFiscal\Sefaz\XmlSigner;
+use NotaFiscal\Sefaz\XmlValidator;
+use PDO;
+use RuntimeException;
+
+class NotaFiscalService
+{
+    private const NFE_NS = 'http://www.portalfiscal.inf.br/nfe';
+
+    public function __construct(
+        private PDO $pdo,
+        private array $config,
+        private array $sefazConfig
+    ) {
+    }
+
+    public function getEmitente(): array
+    {
+        $row = $this->pdo->query('SELECT * FROM emitentes ORDER BY id ASC LIMIT 1')->fetch();
+        if (!$row) {
+            throw new RuntimeException('Nenhum emitente configurado no banco de dados.');
+        }
+        return $row;
+    }
+
+    public function loadCertificate(array $emitente): ?Certificate
+    {
+        if ((int) ($emitente['modo_simulacao'] ?? 1) === 1) {
+            return Certificate::createEphemeralTest((string) $emitente['razao_social']);
+        }
+        $file = (string) ($emitente['certificado_arquivo'] ?? '');
+        if ($file === '') {
+            return null;
+        }
+        $path = $this->config['paths']['certs'] . DIRECTORY_SEPARATOR . basename($file);
+        return Certificate::fromPfxFile($path, (string) ($emitente['certificado_senha'] ?? ''));
+    }
+
+    public function statusServico(string $modelo = '55'): array
+    {
+        $emitente = $this->getEmitente();
+        $cert = $this->loadCertificate($emitente);
+        $client = new SefazClient($this->sefazConfig);
+        $res = $client->statusServico($emitente, $modelo, $cert);
+
+        $this->log(null, 'NFeStatusServico4', (int) $emitente['ambiente'], $res);
+        return $res;
+    }
+
+    public function emitirDaVenda(int $vendaId, string $modelo = '55', ?string $natOp = null, ?string $infCpl = null): array
+    {
+        $stmtVenda = $this->pdo->prepare('SELECT * FROM vendas WHERE id = ?');
+        $stmtVenda->execute([$vendaId]);
+        $venda = $stmtVenda->fetch();
+        if (!$venda) {
+            throw new RuntimeException('Venda não encontrada.');
+        }
+
+        $stmtItens = $this->pdo->prepare(
+            'SELECT vi.*, p.codigo, p.ean, p.descricao, p.ncm, p.cest, p.cfop_padrao, p.cfop_interestadual,
+                    p.unidade, p.origem, p.csosn, p.cst_icms, p.aliq_icms, p.cst_pis, p.aliq_pis,
+                    p.cst_cofins, p.aliq_cofins, p.cst_ibscbs, p.cclasstrib, p.aliq_ibs_uf, p.aliq_ibs_mun,
+                    p.aliq_cbs, p.aliq_is
+             FROM venda_itens vi
+             INNER JOIN produtos p ON p.id = vi.produto_id
+             WHERE vi.venda_id = ?'
+        );
+        $stmtItens->execute([$vendaId]);
+        $vendaItens = $stmtItens->fetchAll();
+        if (empty($vendaItens)) {
+            throw new RuntimeException('A venda não possui itens.');
+        }
+
+        $emitente = $this->getEmitente();
+        $cliente = null;
+        if (!empty($venda['cliente_id'])) {
+            $stmtCli = $this->pdo->prepare('SELECT * FROM clientes WHERE id = ?');
+            $stmtCli->execute([$venda['cliente_id']]);
+            $cliente = $stmtCli->fetch() ?: null;
+        }
+        if ($modelo === '55' && $cliente === null) {
+            throw new RuntimeException('NF-e (modelo 55) exige destinatário (cliente) vinculado à venda.');
+        }
+
+        $ambiente = (int) $emitente['ambiente'];
+        $crt = (int) $emitente['crt'];
+        $serieCol = $modelo === '65' ? 'serie_nfce' : 'serie_nfe';
+        $numCol = $modelo === '65' ? 'ultimo_numero_nfce' : 'ultimo_numero_nfe';
+
+        $serie = (int) $emitente[$serieCol];
+        $numero = (int) $emitente[$numCol] + 1;
+
+        $ufEmit = strtoupper((string) $emitente['uf']);
+        $ufDest = $cliente ? strtoupper((string) $cliente['uf']) : $ufEmit;
+        $interestadual = ($modelo === '55' && $ufDest !== $ufEmit);
+
+        $itensNf = [];
+        foreach ($vendaItens as $idx => $vi) {
+            $cfop = $interestadual ? (string) $vi['cfop_interestadual'] : (string) $vi['cfop_padrao'];
+            $vTotal = round((float) $vi['quantidade'] * (float) $vi['valor_unitario'], 2);
+            $itensNf[] = [
+                'produto_id' => (int) $vi['produto_id'],
+                'n_item' => $idx + 1,
+                'codigo' => $vi['codigo'],
+                'ean' => $vi['ean'] ?: 'SEM GTIN',
+                'descricao' => $vi['descricao'],
+                'ncm' => $vi['ncm'],
+                'cest' => $vi['cest'],
+                'cfop' => $cfop,
+                'unidade' => $vi['unidade'],
+                'quantidade' => (float) $vi['quantidade'],
+                'valor_unitario' => (float) $vi['valor_unitario'],
+                'valor_total' => $vTotal,
+                'valor_desconto' => (float) $vi['desconto'],
+                'origem' => (int) $vi['origem'],
+                'csosn_cst' => $crt === 1 ? $vi['csosn'] : $vi['cst_icms'],
+                'aliq_icms' => (float) $vi['aliq_icms'],
+                'cst_pis' => $vi['cst_pis'],
+                'aliq_pis' => (float) $vi['aliq_pis'],
+                'cst_cofins' => $vi['cst_cofins'],
+                'aliq_cofins' => (float) $vi['aliq_cofins'],
+                'cst_ibscbs' => $vi['cst_ibscbs'] ?? '000',
+                'cclasstrib' => $vi['cclasstrib'] ?? '000001',
+                'aliq_ibs_uf' => (float) ($vi['aliq_ibs_uf'] ?? 0.10),
+                'aliq_ibs_mun' => (float) ($vi['aliq_ibs_mun'] ?? 0.00),
+                'aliq_cbs' => (float) ($vi['aliq_cbs'] ?? 0.90),
+                'aliq_is' => (float) ($vi['aliq_is'] ?? 0.00),
+            ];
+        }
+
+        $notaData = [
+            'modelo' => $modelo,
+            'serie' => $serie,
+            'numero' => $numero,
+            'natureza_operacao' => $natOp ?: 'VENDA DE MERCADORIA',
+            'tipo_operacao' => 1,
+            'finalidade' => 1,
+            'indicador_presenca' => 1,
+            'forma_pagamento' => $venda['forma_pagamento'] ?: '01',
+            'ambiente' => $ambiente,
+            'data_emissao' => date('Y-m-d H:i:s'),
+            'valor_frete' => (float) $venda['frete'],
+            'informacoes_complementares' => $infCpl ?: ($venda['observacoes'] ?? ''),
+        ];
+
+        $builder = new NfeBuilder($this->sefazConfig);
+        $built = $builder->build($emitente, $cliente, $notaData, $itensNf);
+
+        $cert = $this->loadCertificate($emitente);
+        if ($cert === null) {
+            throw new RuntimeException('Envie o certificado digital A1 (.pfx) ou ative o Simulador Local.');
+        }
+
+        $xmlAssinado = XmlSigner::sign($built['xml'], 'infNFe', $cert, 'NFe');
+        $digest = XmlSigner::extractDigestValue($xmlAssinado);
+
+        $client = new SefazClient($this->sefazConfig);
+        $sefazRes = $client->autorizar($emitente, $modelo, $xmlAssinado, $cert);
+
+        $autorizada = ($sefazRes['cstat'] ?? '') === '100';
+        $status = $autorizada ? 'autorizada' : 'rejeitada';
+        $subdir = $modelo === '65' ? 'nfce' : 'nfe';
+        $xmlAutorizado = null;
+        if ($autorizada && !empty($sefazRes['prot_nfe_xml'])) {
+            $xmlAutorizado = SefazClient::montarNfeProc($xmlAssinado, $sefazRes['prot_nfe_xml']);
+            $this->saveXmlFile($built['chave'], $xmlAutorizado, $subdir);
+        } else {
+            $this->saveXmlFile($built['chave'] . '_assinado', $xmlAssinado, $subdir);
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $stmtNf = $this->pdo->prepare(
+                'INSERT INTO notas_fiscais (
+                    venda_id, emitente_id, cliente_id, modelo, serie, numero, chave_acesso, cnf, dv,
+                    natureza_operacao, tipo_operacao, finalidade, indicador_presenca, forma_pagamento,
+                    ambiente, status, protocolo, recibo, digest_value, cstat, xmotivo,
+                    data_emissao, data_autorizacao, valor_produtos, valor_desconto, valor_frete,
+                    valor_icms, valor_pis, valor_cofins, valor_ibs, valor_cbs, valor_is, valor_total, informacoes_complementares,
+                    xml_gerado, xml_assinado, xml_autorizado, qrcode_url
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+            );
+            $stmtNf->execute([
+                $vendaId, $emitente['id'], $cliente['id'] ?? null, $modelo, $serie, $numero,
+                $built['chave'], $built['cnf'], $built['dv'], $notaData['natureza_operacao'],
+                1, 1, 1, $notaData['forma_pagamento'], $ambiente, $status,
+                $sefazRes['protocolo'] ?? null, $sefazRes['recibo'] ?? null, $digest,
+                $sefazRes['cstat'] ?? null, $sefazRes['xmotivo'] ?? null,
+                $notaData['data_emissao'], $autorizada ? date('Y-m-d H:i:s') : null,
+                $built['totais']['valor_produtos'], $built['totais']['valor_desconto'], $built['totais']['valor_frete'],
+                $built['totais']['valor_icms'], $built['totais']['valor_pis'], $built['totais']['valor_cofins'],
+                $built['totais']['valor_ibs'], $built['totais']['valor_cbs'], $built['totais']['valor_is'],
+                $built['totais']['valor_total'], $notaData['informacoes_complementares'],
+                $built['xml'], $xmlAssinado, $xmlAutorizado, $built['qrcode_url'],
+            ]);
+            $nfId = (int) $this->pdo->lastInsertId();
+
+            $stmtItem = $this->pdo->prepare(
+                'INSERT INTO nota_fiscal_itens (
+                    nota_fiscal_id, produto_id, n_item, codigo, ean, descricao, ncm, cest, cfop,
+                    unidade, quantidade, valor_unitario, valor_total, valor_desconto, origem,
+                    csosn_cst, base_icms, aliq_icms, valor_icms, cst_pis, aliq_pis, valor_pis,
+                    cst_cofins, aliq_cofins, valor_cofins,
+                    cst_ibscbs, cclasstrib, aliq_ibs_uf, aliq_ibs_mun, valor_ibs, aliq_cbs, valor_cbs, aliq_is, valor_is
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+            );
+            foreach ($itensNf as $it) {
+                $vBase = max(0.0, round($it['valor_total'] - $it['valor_desconto'], 2));
+                $vIcms = ($crt !== 1 && $it['csosn_cst'] === '00') ? round($vBase * ($it['aliq_icms'] / 100), 2) : 0.0;
+                $vPis = in_array($it['cst_pis'], ['01', '02'], true) ? round($vBase * ($it['aliq_pis'] / 100), 2) : 0.0;
+                $vCofins = in_array($it['cst_cofins'], ['01', '02'], true) ? round($vBase * ($it['aliq_cofins'] / 100), 2) : 0.0;
+                $vIbs = round($vBase * (($it['aliq_ibs_uf'] + $it['aliq_ibs_mun']) / 100), 2);
+                $vCbs = round($vBase * ($it['aliq_cbs'] / 100), 2);
+                $vIs = round($vBase * ($it['aliq_is'] / 100), 2);
+
+                $stmtItem->execute([
+                    $nfId, $it['produto_id'], $it['n_item'], $it['codigo'], $it['ean'],
+                    $it['descricao'], $it['ncm'], $it['cest'], $it['cfop'], $it['unidade'],
+                    $it['quantidade'], $it['valor_unitario'], $it['valor_total'], $it['valor_desconto'],
+                    $it['origem'], $it['csosn_cst'], $vIcms > 0 ? $vBase : 0.0, $it['aliq_icms'], $vIcms,
+                    $it['cst_pis'], $it['aliq_pis'], $vPis, $it['cst_cofins'], $it['aliq_cofins'], $vCofins,
+                    $it['cst_ibscbs'], $it['cclasstrib'], $it['aliq_ibs_uf'], $it['aliq_ibs_mun'], $vIbs,
+                    $it['aliq_cbs'], $vCbs, $it['aliq_is'], $vIs,
+                ]);
+            }
+
+            // Atualiza numeração sequencial do emitente
+            $this->saveXmlFile('evento_canc_' . $chave, $signedEvento, 'eventos');
+
+        $this->pdo->prepare("UPDATE emitentes SET {$numCol} = ? WHERE id = ?")->execute([$numero, $emitente['id']]);
+            if ($autorizada) {
+                $this->saveXmlFile('evento_canc_' . $chave, $signedEvento, 'eventos');
+
+        $this->pdo->prepare("UPDATE vendas SET status = 'faturada' WHERE id = ?")->execute([$vendaId]);
+            }
+
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+
+        $this->log($nfId, 'NFeAutorizacao4', $ambiente, $sefazRes);
+
+        return [
+            'id' => $nfId,
+            'chave' => $built['chave'],
+            'numero' => $numero,
+            'serie' => $serie,
+            'modelo' => $modelo,
+            'status' => $status,
+            'cstat' => $sefazRes['cstat'] ?? null,
+            'xmotivo' => $sefazRes['xmotivo'] ?? null,
+            'protocolo' => $sefazRes['protocolo'] ?? null,
+        ];
+    }
+
+    public function cancelar(int $nfId, string $justificativa): array
+    {
+        $justificativa = Validator::sanitizeText($justificativa, 255);
+        if (mb_strlen($justificativa) < 15) {
+            throw new RuntimeException('A justificativa de cancelamento deve ter no mínimo 15 caracteres.');
+        }
+
+        $nf = $this->getNotaById($nfId);
+        if ($nf['status'] !== 'autorizada') {
+            throw new RuntimeException('Somente notas autorizadas podem ser canceladas.');
+        }
+
+        $emitente = $this->getEmitente();
+        $cert = $this->loadCertificate($emitente);
+        if ($cert === null) {
+            throw new RuntimeException('Certificado A1 obrigatório para cancelamento.');
+        }
+
+        $cnpj = str_pad(Validator::onlyDigits((string) $emitente['cnpj']), 14, '0', STR_PAD_LEFT);
+        $chave = $nf['chave_acesso'];
+        $idEvento = 'ID110111' . $chave . '01';
+        $dhEvento = date('Y-m-d\TH:i:s-03:00');
+        $ambiente = (int) $nf['ambiente'];
+
+        $xmlEvento = sprintf(
+            '<evento xmlns="%s" versao="1.00"><infEvento Id="%s"><cOrgao>17</cOrgao><tpAmb>%d</tpAmb><CNPJ>%s</CNPJ><chNFe>%s</chNFe><dhEvento>%s</dhEvento><tpEvento>110111</tpEvento><nSeqEvento>1</nSeqEvento><verEvento>1.00</verEvento><detEvento versao="1.00"><descEvento>Cancelamento</descEvento><nProt>%s</nProt><xJust>%s</xJust></detEvento></infEvento></evento>',
+            self::NFE_NS,
+            $idEvento,
+            $ambiente,
+            $cnpj,
+            $chave,
+            $dhEvento,
+            htmlspecialchars((string) ($nf['protocolo'] ?? ''), ENT_XML1),
+            htmlspecialchars($justificativa, ENT_XML1)
+        );
+
+        $signedEvento = XmlSigner::sign($xmlEvento, 'infEvento', $cert, 'evento');
+        $client = new SefazClient($this->sefazConfig);
+        $res = $client->enviarEvento($emitente, (string) $nf['modelo'], $signedEvento, $cert);
+
+        $this->log($nfId, 'RecepcaoEvento4', $ambiente, $res);
+
+        $ok = in_array($res['cstat'] ?? '', ['135', '136', '155'], true);
+        if ($ok) {
+            $this->saveXmlFile('evento_canc_' . $chave, $signedEvento, 'eventos');
+
+        $this->pdo->prepare("UPDATE notas_fiscais SET status = 'cancelada', cstat = ?, xmotivo = ? WHERE id = ?")
+                ->execute([$res['cstat'], $res['xmotivo'], $nfId]);
+        }
+
+        $this->saveXmlFile('evento_canc_' . $chave, $signedEvento, 'eventos');
+
+        $this->pdo->prepare(
+            'INSERT INTO nota_fiscal_eventos (nota_fiscal_id, tipo_evento, seq_evento, descricao_evento, justificativa, protocolo, cstat, xmotivo, xml_envio, xml_retorno)
+             VALUES (?,?,?,?,?,?,?,?,?,?)'
+        )->execute([
+            $nfId, '110111', 1, 'Cancelamento', $justificativa,
+            $res['protocolo'] ?? null, $res['cstat'] ?? null, $res['xmotivo'] ?? null,
+            $signedEvento, $res['response_xml'] ?? null,
+        ]);
+
+        return $res;
+    }
+
+    public function cartaCorrecao(int $nfId, string $textoCorrecao): array
+    {
+        $textoCorrecao = Validator::sanitizeText($textoCorrecao, 1000);
+        if (mb_strlen($textoCorrecao) < 15) {
+            throw new RuntimeException('O texto da Carta de Correção deve ter no mínimo 15 caracteres.');
+        }
+
+        $nf = $this->getNotaById($nfId);
+        if ($nf['status'] !== 'autorizada') {
+            throw new RuntimeException('Somente notas autorizadas podem receber CC-e.');
+        }
+
+        $stmtSeq = $this->pdo->prepare("SELECT COALESCE(MAX(seq_evento), 0) + 1 FROM nota_fiscal_eventos WHERE nota_fiscal_id = ? AND tipo_evento = '110110'");
+        $stmtSeq->execute([$nfId]);
+        $seq = (int) $stmtSeq->fetchColumn();
+
+        $emitente = $this->getEmitente();
+        $cert = $this->loadCertificate($emitente);
+        if ($cert === null) {
+            throw new RuntimeException('Certificado A1 obrigatório para CC-e.');
+        }
+
+        $cnpj = str_pad(Validator::onlyDigits((string) $emitente['cnpj']), 14, '0', STR_PAD_LEFT);
+        $chave = $nf['chave_acesso'];
+        $idEvento = 'ID110110' . $chave . str_pad((string) $seq, 2, '0', STR_PAD_LEFT);
+        $dhEvento = date('Y-m-d\TH:i:s-03:00');
+        $ambiente = (int) $nf['ambiente'];
+        $xCondUso = 'A Carta de Correcao e disciplinada pelo paragrafo 1o-A do art. 7o do Convenio S/N, de 15 de dezembro de 1970.';
+
+        $xmlEvento = sprintf(
+            '<evento xmlns="%s" versao="1.00"><infEvento Id="%s"><cOrgao>17</cOrgao><tpAmb>%d</tpAmb><CNPJ>%s</CNPJ><chNFe>%s</chNFe><dhEvento>%s</dhEvento><tpEvento>110110</tpEvento><nSeqEvento>%d</nSeqEvento><verEvento>1.00</verEvento><detEvento versao="1.00"><descEvento>Carta de Correcao</descEvento><xCorrecao>%s</xCorrecao><xCondUso>%s</xCondUso></detEvento></infEvento></evento>',
+            self::NFE_NS,
+            $idEvento,
+            $ambiente,
+            $cnpj,
+            $chave,
+            $dhEvento,
+            $seq,
+            htmlspecialchars($textoCorrecao, ENT_XML1),
+            htmlspecialchars($xCondUso, ENT_XML1)
+        );
+
+        $signedEvento = XmlSigner::sign($xmlEvento, 'infEvento', $cert, 'evento');
+        $client = new SefazClient($this->sefazConfig);
+        $res = $client->enviarEvento($emitente, (string) $nf['modelo'], $signedEvento, $cert);
+
+        $this->log($nfId, 'RecepcaoEvento4', $ambiente, $res);
+
+        $this->saveXmlFile('evento_canc_' . $chave, $signedEvento, 'eventos');
+
+        $this->pdo->prepare(
+            'INSERT INTO nota_fiscal_eventos (nota_fiscal_id, tipo_evento, seq_evento, descricao_evento, justificativa, protocolo, cstat, xmotivo, xml_envio, xml_retorno)
+             VALUES (?,?,?,?,?,?,?,?,?,?)'
+        )->execute([
+            $nfId, '110110', $seq, 'Carta de Correcao', $textoCorrecao,
+            $res['protocolo'] ?? null, $res['cstat'] ?? null, $res['xmotivo'] ?? null,
+            $signedEvento, $res['response_xml'] ?? null,
+        ]);
+
+        return $res;
+    }
+
+    public function getNotaById(int $nfId): array
+    {
+        $stmt = $this->pdo->prepare('SELECT * FROM notas_fiscais WHERE id = ?');
+        $stmt->execute([$nfId]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            throw new RuntimeException('Nota fiscal não encontrada.');
+        }
+        return $row;
+    }
+
+    public function consultarChave(string $rawChave): array
+    {
+        $chave = Validator::onlyDigits($rawChave);
+        if (strlen($chave) !== 44) {
+            throw new RuntimeException('A chave de acesso deve conter exatamente 44 dígitos numéricos.');
+        }
+        $dvCalculado = Validator::calcularDvChave(substr($chave, 0, 43));
+        $dvInformado = $chave[43];
+        if ($dvCalculado !== $dvInformado) {
+            throw new RuntimeException("Dígito verificador inválido (informado: {$dvInformado}, esperado: {$dvCalculado}).");
+        }
+
+        $modelo = substr($chave, 20, 2);
+        $decoded = [
+            'chave' => $chave,
+            'cUF' => substr($chave, 0, 2),
+            'aamm' => substr($chave, 2, 4),
+            'cnpj' => substr($chave, 6, 14),
+            'modelo' => $modelo,
+            'serie' => (int) substr($chave, 22, 3),
+            'numero' => (int) substr($chave, 25, 9),
+            'tpEmis' => substr($chave, 34, 1),
+            'cnf' => substr($chave, 35, 8),
+            'dv' => $dvInformado,
+            'dv_valido' => true,
+        ];
+
+        $emitente = $this->getEmitente();
+        $cert = $this->loadCertificate($emitente);
+        $client = new SefazClient($this->sefazConfig);
+        $sefaz = $client->consultarProtocolo($emitente, $modelo === '65' ? '65' : '55', $chave, $cert);
+        $this->log(null, 'NFeConsultaProtocolo4', (int) $emitente['ambiente'], $sefaz);
+
+        return [
+            'decodificada' => $decoded,
+            'sefaz' => [
+                'cstat' => $sefaz['cstat'] ?? null,
+                'xmotivo' => $sefaz['xmotivo'] ?? null,
+                'protocolo' => $sefaz['protocolo'] ?? null,
+                'endpoint' => $sefaz['endpoint'] ?? null,
+            ],
+        ];
+    }
+
+    private function saveXmlFile(string $name, string $content, string $subdir = 'nfe'): void
+    {
+        $dir = $this->config['paths']['xml'] . DIRECTORY_SEPARATOR . $subdir;
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        @file_put_contents($dir . DIRECTORY_SEPARATOR . $name . '.xml', $content);
+    }
+
+    private function log(?int $nfId, string $servico, int $ambiente, array $res): void
+    {
+        $this->saveXmlFile('evento_canc_' . $chave, $signedEvento, 'eventos');
+
+        $this->pdo->prepare(
+            'INSERT INTO nota_fiscal_logs (nota_fiscal_id, servico, ambiente, endpoint, http_code, cstat, xmotivo, tempo_ms, request_xml, response_xml)
+             VALUES (?,?,?,?,?,?,?,?,?,?)'
+        )->execute([
+            $nfId,
+            $servico,
+            $ambiente,
+            $res['endpoint'] ?? '',
+            $res['http_code'] ?? null,
+            $res['cstat'] ?? null,
+            $res['xmotivo'] ?? null,
+            $res['tempo_ms'] ?? null,
+            $res['request_xml'] ?? null,
+            $res['response_xml'] ?? null,
+        ]);
+    }
+}

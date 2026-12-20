@@ -1,0 +1,589 @@
+const state = {
+    emitente: null,
+    clientes: [],
+    produtos: [],
+};
+
+const fmtMoney = (v) =>
+    Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+const esc = (s) =>
+    String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+function toast(msg, type = 'ok') {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.className =
+        'fixed bottom-5 right-5 z-50 max-w-md px-4 py-3 rounded-lg shadow-lg text-sm font-medium text-white ' +
+        (type === 'error' ? 'bg-red-600' : type === 'warn' ? 'bg-amber-600' : 'bg-emerald-600');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.add('hidden'), 4500);
+}
+
+async function api(action, body = null) {
+    const opts = body !== null
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+        : { method: 'GET' };
+    const res = await fetch(`?api=${encodeURIComponent(action)}`, opts);
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Erro na requisição');
+    }
+    return data;
+}
+
+const badgeStatus = (st) => {
+    const map = {
+        autorizada: 'bg-emerald-100 text-emerald-800',
+        cancelada: 'bg-red-100 text-red-800',
+        rejeitada: 'bg-rose-100 text-rose-800',
+        faturada: 'bg-indigo-100 text-indigo-800',
+        aberta: 'bg-amber-100 text-amber-800',
+    };
+    return `<span class="px-2 py-0.5 rounded-full text-xs font-medium ${map[st] || 'bg-slate-100 text-slate-700'}">${esc(st)}</span>`;
+};
+
+const titles = {
+    dashboard: 'Dashboard Comercial & Fiscal',
+    vendas: 'Vendas & Pedidos Comerciais',
+    notas: 'Notas Fiscais (NF-e 55 / NFC-e 65)',
+    clientes: 'Clientes / Destinatários',
+    produtos: 'Produtos & Regras Fiscais',
+    config: 'Emitente & Certificado Digital A1',
+    logs: 'Logs de Comunicação SEFAZ-TO',
+};
+
+function switchTab(tab) {
+    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
+    document.getElementById(`tab-${tab}`)?.classList.remove('hidden');
+    document.getElementById('page-title').textContent = titles[tab] || tab;
+
+    document.querySelectorAll('.nav-btn').forEach((b) => {
+        const active = b.dataset.tab === tab;
+        b.classList.toggle('bg-indigo-600', active);
+        b.classList.toggle('text-white', active);
+        b.classList.toggle('text-slate-300', !active);
+    });
+
+    if (tab === 'dashboard') loadDashboard();
+    if (tab === 'vendas') loadVendasTab();
+    if (tab === 'notas') loadNotas();
+    if (tab === 'clientes') loadClientes();
+    if (tab === 'produtos') loadProdutos();
+    if (tab === 'config') loadConfig();
+    if (tab === 'logs') loadLogs();
+}
+
+function updateHeader(em) {
+    state.emitente = em;
+    document.getElementById('emitente-subtitle').textContent =
+        `${em.razao_social} • CNPJ ${em.cnpj} • ${em.municipio}/${em.uf}`;
+    const bAmb = document.getElementById('badge-ambiente');
+    if (Number(em.ambiente) === 1) {
+        bAmb.textContent = 'Produção';
+        bAmb.className = 'px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800';
+    } else {
+        bAmb.textContent = 'Homologação';
+        bAmb.className = 'px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800';
+    }
+    const bModo = document.getElementById('badge-modo');
+    if (Number(em.modo_simulacao) === 1) {
+        bModo.textContent = 'Simulador Local';
+        bModo.className = 'px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800';
+    } else {
+        bModo.textContent = 'SEFAZ-TO Real (SVRS)';
+        bModo.className = 'px-2.5 py-1 rounded-full text-xs font-medium bg-sky-100 text-sky-800';
+    }
+}
+
+async function loadDashboard() {
+    const { data } = await api('dashboard');
+    updateHeader(data.emitente);
+    const s = data.stats;
+    document.getElementById('dashboard-stats').innerHTML = `
+        <div class="bg-white rounded-xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Clientes Ativos</div><div class="text-2xl font-bold mt-1">${s.clientes}</div></div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Produtos</div><div class="text-2xl font-bold mt-1">${s.produtos}</div></div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Vendas Abertas</div><div class="text-2xl font-bold mt-1 text-amber-600">${s.vendas_abertas}</div></div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Notas Autorizadas</div><div class="text-2xl font-bold mt-1 text-emerald-600">${s.notas_autorizadas}</div></div>
+        <div class="bg-white rounded-xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Total Faturado</div><div class="text-xl font-bold mt-1 text-indigo-700">${fmtMoney(s.total_faturado)}</div></div>
+    `;
+    const body = document.getElementById('dashboard-notas-body');
+    body.innerHTML = data.ultimas_notas.length
+        ? data.ultimas_notas.map((n) => `
+            <tr class="hover:bg-slate-50">
+                <td class="px-4 py-2.5 font-medium">${n.modelo === '65' ? 'NFC-e' : 'NF-e'} #${n.numero} <span class="text-xs text-slate-400">S${n.serie}</span></td>
+                <td class="px-4 py-2.5">${esc(n.cliente_nome || 'Consumidor Final')}</td>
+                <td class="px-4 py-2.5">${badgeStatus(n.status)}</td>
+                <td class="px-4 py-2.5 text-right font-medium">${fmtMoney(n.valor_total)}</td>
+                <td class="px-4 py-2.5 text-right space-x-2">
+                    <a href="?danfe=${n.id}" target="_blank" class="text-xs text-indigo-600 hover:underline">DANFE</a>
+                    <a href="?pdf=${n.id}" class="text-xs text-rose-600 hover:underline">PDF</a>
+                    <a href="?xml=${n.id}" class="text-xs text-slate-600 hover:underline">XML</a>
+                </td>
+            </tr>`).join('')
+        : '<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400 text-sm">Nenhuma nota emitida ainda. Vá em <strong>Vendas &amp; Pedidos</strong> e clique em Emitir NF-e / NFC-e.</td></tr>';
+}
+
+async function loadClientes() {
+    const { data } = await api('clientes');
+    state.clientes = data;
+    document.getElementById('clientes-body').innerHTML = data.map((c) => `
+        <tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5 font-mono text-xs">${esc(c.cpf_cnpj)}</td>
+            <td class="px-4 py-2.5 font-medium">${esc(c.nome_razao)}</td>
+            <td class="px-4 py-2.5">${esc(c.municipio)}/${esc(c.uf)}</td>
+            <td class="px-4 py-2.5 text-right"><button onclick="deleteCliente(${c.id})" class="text-xs text-red-600 hover:underline cursor-pointer">Excluir</button></td>
+        </tr>`).join('');
+}
+
+async function deleteCliente(id) {
+    if (!confirm('Remover este cliente?')) return;
+    await api('cliente_delete', { id });
+    toast('Cliente removido.');
+    loadClientes();
+}
+
+async function loadProdutos() {
+    const { data } = await api('produtos');
+    state.produtos = data;
+    document.getElementById('produtos-body').innerHTML = data.map((p) => {
+        const ibs = (Number(p.aliq_ibs_uf || 0) + Number(p.aliq_ibs_mun || 0)).toFixed(2);
+        const cbs = Number(p.aliq_cbs || 0).toFixed(2);
+        const isv = Number(p.aliq_is || 0).toFixed(2);
+        return `
+        <tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5 font-mono text-xs whitespace-nowrap">${esc(p.codigo)}</td>
+            <td class="px-4 py-2.5 font-medium">${esc(p.descricao)}</td>
+            <td class="px-4 py-2.5 font-mono text-xs whitespace-nowrap">${esc(p.ncm)} / ${esc(p.cfop_padrao)}</td>
+            <td class="px-4 py-2.5 text-xs whitespace-nowrap">${esc(p.csosn)} / ${esc(p.cst_icms)}</td>
+            <td class="px-4 py-2.5 text-xs font-mono text-indigo-700 whitespace-nowrap">${ibs}% / ${cbs}% / ${isv}%</td>
+            <td class="px-4 py-2.5 text-right font-medium whitespace-nowrap">${fmtMoney(p.valor_unitario)}</td>
+            <td class="px-4 py-2.5 text-right whitespace-nowrap"><button onclick="deleteProduto(${p.id})" class="text-xs text-red-600 hover:underline cursor-pointer">Excluir</button></td>
+        </tr>`;
+    }).join('');
+}
+
+async function deleteProduto(id) {
+    if (!confirm('Remover este produto?')) return;
+    await api('produto_delete', { id });
+    toast('Produto removido.');
+    loadProdutos();
+}
+
+function addVendaItemRow() {
+    const container = document.getElementById('venda-itens-list');
+    const options = state.produtos.map((p) => `<option value="${p.id}" data-price="${p.valor_unitario}">${esc(p.codigo)} - ${esc(p.descricao)} (${fmtMoney(p.valor_unitario)})</option>`).join('');
+    const row = document.createElement('div');
+    row.className = 'grid grid-cols-12 gap-2 items-center item-row';
+    row.innerHTML = `
+        <select class="col-span-6 rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white prod-select">${options}</select>
+        <input type="number" step="0.001" min="0.001" value="1" class="col-span-2 rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white prod-qtd" placeholder="Qtd">
+        <input type="number" step="0.01" min="0" class="col-span-3 rounded-lg border border-slate-300 px-2 py-1.5 text-xs bg-white prod-unit" placeholder="Valor Unit.">
+        <button type="button" class="col-span-1 text-red-600 text-xs font-bold cursor-pointer btn-rm">X</button>
+    `;
+    const sel = row.querySelector('.prod-select');
+    const unit = row.querySelector('.prod-unit');
+    const syncPrice = () => {
+        unit.value = sel.selectedOptions[0]?.dataset.price || 0;
+        recalcVenda();
+    };
+    sel.addEventListener('change', syncPrice);
+    row.querySelector('.prod-qtd').addEventListener('input', recalcVenda);
+    unit.addEventListener('input', recalcVenda);
+    row.querySelector('.btn-rm').addEventListener('click', () => { row.remove(); recalcVenda(); });
+    container.appendChild(row);
+    syncPrice();
+}
+
+function recalcVenda() {
+    let sum = 0;
+    document.querySelectorAll('#venda-itens-list .item-row').forEach((r) => {
+        sum += (parseFloat(r.querySelector('.prod-qtd').value) || 0) * (parseFloat(r.querySelector('.prod-unit').value) || 0);
+    });
+    const desc = parseFloat(document.getElementById('venda-desconto').value) || 0;
+    document.getElementById('venda-total-preview').textContent = fmtMoney(Math.max(0, sum - desc));
+}
+
+async function loadVendasTab() {
+    const [cliRes, prodRes, venRes] = await Promise.all([api('clientes'), api('produtos'), api('vendas')]);
+    state.clientes = cliRes.data;
+    state.produtos = prodRes.data;
+
+    document.getElementById('venda-cliente').innerHTML =
+        '<option value="">Consumidor não identificado (NFC-e)</option>' +
+        state.clientes.map((c) => `<option value="${c.id}">${esc(c.nome_razao)} (${esc(c.municipio)}/${esc(c.uf)})</option>`).join('');
+
+    const list = document.getElementById('venda-itens-list');
+    if (list.children.length === 0 && state.produtos.length > 0) addVendaItemRow();
+
+    document.getElementById('vendas-body').innerHTML = venRes.data.map((v) => `
+        <tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5 font-mono text-xs font-semibold">${esc(v.numero_pedido)}</td>
+            <td class="px-4 py-2.5">${esc(v.cliente_nome || 'Consumidor Final')}</td>
+            <td class="px-4 py-2.5">${badgeStatus(v.status)}</td>
+            <td class="px-4 py-2.5 text-right font-medium">${fmtMoney(v.total)}</td>
+            <td class="px-4 py-2.5 text-right space-x-1.5">
+                <button onclick="emitirNota(${v.id}, '55')" class="px-2.5 py-1 rounded bg-indigo-600 text-white text-xs hover:bg-indigo-700 cursor-pointer">Emitir NF-e (55)</button>
+                <button onclick="emitirNota(${v.id}, '65')" class="px-2.5 py-1 rounded bg-emerald-600 text-white text-xs hover:bg-emerald-700 cursor-pointer">Emitir NFC-e (65)</button>
+            </td>
+        </tr>`).join('');
+}
+
+async function emitirNota(vendaId, modelo) {
+    try {
+        toast(`Transmitindo ${modelo === '65' ? 'NFC-e' : 'NF-e'} para SEFAZ-TO...`, 'warn');
+        const res = await api('nota_emitir', { venda_id: vendaId, modelo });
+        const d = res.data;
+        toast(`${res.message} (cStat ${d.cstat || '-'} / Protocolo ${d.protocolo || '-'})`);
+        switchTab('notas');
+    } catch (e) {
+        toast(e.message, 'error');
+    }
+}
+
+async function loadNotas() {
+    const { data } = await api('notas');
+    document.getElementById('notas-body').innerHTML = data.length
+        ? data.map((n) => `
+            <tr class="hover:bg-slate-50">
+                <td class="px-4 py-2.5 font-medium">${n.modelo === '65' ? 'NFC-e' : 'NF-e'} #${n.numero}<div class="text-[11px] text-slate-400">Série ${n.serie} • Amb ${n.ambiente}</div></td>
+                <td class="px-4 py-2.5 font-mono text-[11px]">${esc(n.chave_acesso)}</td>
+                <td class="px-4 py-2.5">${esc(n.cliente_nome || 'Consumidor Final')}</td>
+                <td class="px-4 py-2.5">${badgeStatus(n.status)}<div class="text-[11px] text-slate-500 mt-0.5">${esc(n.cstat || '')} ${esc(n.xmotivo || '')}</div></td>
+                <td class="px-4 py-2.5 text-right font-medium">${fmtMoney(n.valor_total)}</td>
+                <td class="px-4 py-2.5 text-right space-x-2 whitespace-nowrap">
+                    <a href="?danfe=${n.id}" target="_blank" class="text-xs text-indigo-600 hover:underline font-medium">DANFE</a>
+                    <a href="?pdf=${n.id}" class="text-xs text-rose-600 hover:underline font-medium">PDF</a>
+                    <a href="?xml=${n.id}" class="text-xs text-slate-700 hover:underline font-medium">XML</a>
+                    ${n.status === 'autorizada' ? `
+                        <button onclick="enviarCce(${n.id})" class="text-xs text-amber-700 hover:underline cursor-pointer">CC-e</button>
+                        <button onclick="cancelarNota(${n.id})" class="text-xs text-red-600 hover:underline cursor-pointer">Cancelar</button>
+                    ` : ''}
+                </td>
+            </tr>`).join('')
+        : '<tr><td colspan="6" class="px-4 py-6 text-center text-slate-400">Nenhuma nota fiscal registrada.</td></tr>';
+}
+
+async function cancelarNota(id) {
+    const just = prompt('Justificativa do cancelamento (mínimo 15 caracteres):');
+    if (!just) return;
+    try {
+        const res = await api('nota_cancelar', { id, justificativa: just });
+        toast(res.message);
+        loadNotas();
+    } catch (e) {
+        toast(e.message, 'error');
+    }
+}
+
+async function enviarCce(id) {
+    const texto = prompt('Texto da Carta de Correção (mínimo 15 caracteres):');
+    if (!texto) return;
+    try {
+        const res = await api('nota_cce', { id, texto });
+        toast(res.message);
+        loadNotas();
+    } catch (e) {
+        toast(e.message, 'error');
+    }
+}
+
+async function loadConfig() {
+    const { data } = await api('emitente');
+    updateHeader(data);
+    const form = document.getElementById('form-emitente');
+    Object.keys(data).forEach((k) => {
+        if (form.elements[k]) form.elements[k].value = data[k] ?? '';
+    });
+    document.getElementById('cert-status-info').textContent = data.certificado_arquivo
+        ? `Certificado ativo: ${data.certificado_titular || data.certificado_arquivo} (Validade: ${data.certificado_validade || '-'})`
+        : 'Nenhum certificado A1 (.pfx) enviado ainda. Enquanto isso, o Simulador Local permite testar todo o fluxo.';
+}
+
+async function loadLogs() {
+    const { data } = await api('logs');
+    document.getElementById('logs-body').innerHTML = data.length
+        ? data.map((l) => `
+            <tr class="hover:bg-slate-50">
+                <td class="px-4 py-2 whitespace-nowrap">${esc(l.created_at)}</td>
+                <td class="px-4 py-2 font-mono font-semibold">${esc(l.servico)}</td>
+                <td class="px-4 py-2">${l.ambiente == 1 ? 'Prod' : 'Homol'}</td>
+                <td class="px-4 py-2 font-mono">${esc(l.cstat || '-')}</td>
+                <td class="px-4 py-2">${esc(l.xmotivo || '-')}</td>
+                <td class="px-4 py-2">${l.tempo_ms ?? 0}ms</td>
+                <td class="px-4 py-2 font-mono text-[10px] text-slate-500">${esc(l.endpoint)}</td>
+            </tr>`).join('')
+        : '<tr><td colspan="7" class="px-4 py-6 text-center text-slate-400">Nenhum log de comunicação registrado.</td></tr>';
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.nav-btn').forEach((btn) =>
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab))
+    );
+
+    document.getElementById('btn-status-sefaz').addEventListener('click', async () => {
+        try {
+            toast('Consultando status SEFAZ-TO (cUF 17 / SVRS)...', 'warn');
+            const res = await api('sefaz_status', { modelo: '55' });
+            toast(`SEFAZ-TO cStat ${res.data.cstat}: ${res.data.xmotivo}`);
+        } catch (e) {
+            toast(e.message, 'error');
+        }
+    });
+
+    document.getElementById('btn-add-item').addEventListener('click', addVendaItemRow);
+    document.getElementById('venda-desconto').addEventListener('input', recalcVenda);
+
+    document.getElementById('form-venda').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const itens = [...document.querySelectorAll('#venda-itens-list .item-row')].map((r) => ({
+            produto_id: r.querySelector('.prod-select').value,
+            quantidade: r.querySelector('.prod-qtd').value,
+            valor_unitario: r.querySelector('.prod-unit').value,
+        }));
+        try {
+            const res = await api('venda_save', {
+                cliente_id: document.getElementById('venda-cliente').value || null,
+                forma_pagamento: document.getElementById('venda-pagamento').value,
+                desconto: document.getElementById('venda-desconto').value,
+                itens,
+            });
+            toast(res.message);
+            loadVendasTab();
+        } catch (err) {
+            toast(err.message, 'error');
+        }
+    });
+
+    document.getElementById('form-cliente').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = Object.fromEntries(new FormData(e.target).entries());
+        try {
+            const res = await api('cliente_save', payload);
+            toast(res.message);
+            e.target.reset();
+            loadClientes();
+        } catch (err) {
+            toast(err.message, 'error');
+        }
+    });
+
+    document.getElementById('form-produto').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = Object.fromEntries(new FormData(e.target).entries());
+        try {
+            const res = await api('produto_save', payload);
+            toast(res.message);
+            e.target.reset();
+            loadProdutos();
+        } catch (err) {
+            toast(err.message, 'error');
+        }
+    });
+
+    document.getElementById('form-emitente').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = Object.fromEntries(new FormData(e.target).entries());
+        try {
+            const res = await api('emitente_save', payload);
+            updateHeader(res.data);
+            toast(res.message);
+        } catch (err) {
+            toast(err.message, 'error');
+        }
+    });
+
+    document.getElementById('form-cert').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        try {
+            const r = await fetch('?api=cert_upload', { method: 'POST', body: fd });
+            const res = await r.json();
+            if (!res.ok) throw new Error(res.error);
+            toast(res.message);
+            loadConfig();
+        } catch (err) {
+            toast(err.message, 'error');
+        }
+    });
+
+    async function consultarCnpj(rawDoc, targetForm, isEmitente = false) {
+        const digits = String(rawDoc || '').replace(/\D/g, '');
+        if (digits.length !== 14) {
+            toast('Digite um CNPJ com 14 dígitos para consultar.', 'warn');
+            return;
+        }
+        try {
+            toast('Consultando CNPJ na Receita / BrasilAPI...', 'warn');
+            const r = await fetch(`?api=cnpj_lookup&cnpj=${encodeURIComponent(digits)}`);
+            const res = await r.json();
+            if (!r.ok || !res.ok) throw new Error(res.error || 'Erro ao consultar CNPJ');
+            const d = res.data;
+            const set = (name, val) => { if (targetForm.elements[name] && val) targetForm.elements[name].value = val; };
+            set(isEmitente ? 'razao_social' : 'nome_razao', d.razao_social);
+            set('nome_fantasia', d.nome_fantasia);
+            set('cep', d.cep);
+            set('logradouro', d.logradouro);
+            set('numero', d.numero);
+            set('bairro', d.bairro);
+            set('municipio', d.municipio);
+            set('codigo_municipio_ibge', d.codigo_municipio_ibge);
+            set('uf', d.uf);
+            set('email', d.email);
+            if (!isEmitente && targetForm.elements['ind_ie_dest']) {
+                targetForm.elements['ind_ie_dest'].value = '1';
+            }
+            toast(`CNPJ encontrado: ${d.razao_social}${d.situacao ? ' (' + d.situacao + ')' : ''}`);
+        } catch (err) {
+            toast(err.message, 'error');
+        }
+    }
+
+    document.getElementById('btn-buscar-cnpj-cli').addEventListener('click', () => {
+        consultarCnpj(document.getElementById('cli-doc').value, document.getElementById('form-cliente'), false);
+    });
+    document.getElementById('cli-doc').addEventListener('blur', (e) => {
+        if (e.target.value.replace(/\D/g, '').length === 14) {
+            consultarCnpj(e.target.value, document.getElementById('form-cliente'), false);
+        }
+    });
+    document.getElementById('btn-buscar-cnpj-emit').addEventListener('click', () => {
+        consultarCnpj(document.getElementById('emit-cnpj').value, document.getElementById('form-emitente'), true);
+    });
+
+    document.getElementById('form-consultar-chave').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const box = document.getElementById('resultado-chave');
+        const chave = document.getElementById('input-chave-consulta').value;
+        try {
+            toast('Validando e consultando chave na SEFAZ-TO...', 'warn');
+            const res = await api('nota_consultar_chave', { chave });
+            const d = res.data.decodificada;
+            const s = res.data.sefaz;
+            box.classList.remove('hidden');
+            box.innerHTML = `
+                <div class="font-semibold text-emerald-700 mb-2">Chave válida (DV ${esc(d.dv)}) — cStat ${esc(s.cstat || '-')}: ${esc(s.xmotivo || '-')}</div>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                    <div><span class="text-slate-500">UF (cUF):</span> <strong class="font-mono">${esc(d.cUF)}</strong></div>
+                    <div><span class="text-slate-500">Ano/Mês:</span> <strong class="font-mono">${esc(d.aamm)}</strong></div>
+                    <div><span class="text-slate-500">CNPJ Emitente:</span> <strong class="font-mono">${esc(d.cnpj)}</strong></div>
+                    <div><span class="text-slate-500">Modelo:</span> <strong class="font-mono">${esc(d.modelo)}</strong></div>
+                    <div><span class="text-slate-500">Série / Nº:</span> <strong class="font-mono">${esc(d.serie)} / ${esc(d.numero)}</strong></div>
+                    <div><span class="text-slate-500">Tipo Emissão:</span> <strong class="font-mono">${esc(d.tpEmis)}</strong></div>
+                    <div><span class="text-slate-500">cNF:</span> <strong class="font-mono">${esc(d.cnf)}</strong></div>
+                    <div><span class="text-slate-500">Endpoint:</span> <strong class="font-mono">${esc(s.endpoint || '-')}</strong></div>
+                </div>
+            `;
+            toast(`Chave validada! cStat ${s.cstat || '-'}`);
+        } catch (err) {
+            box.classList.add('hidden');
+            toast(err.message, 'error');
+        }
+    });
+
+    const ncmInput = document.getElementById('prod-ncm');
+    let ncmTimer = null;
+    ncmInput.addEventListener('input', () => {
+        clearTimeout(ncmTimer);
+        const q = ncmInput.value.trim();
+        if (q.length < 2) return;
+        ncmTimer = setTimeout(async () => {
+            try {
+                const r = await fetch(`?api=ncm_search&q=${encodeURIComponent(q)}`);
+                const res = await r.json();
+                if (!res.ok) return;
+                document.getElementById('ncm-list').innerHTML = res.data
+                    .map((it) => `<option value="${esc(it.codigo)}">${esc(it.codigo_fmt)} - ${esc(it.descricao)}</option>`)
+                    .join('');
+            } catch (_) {}
+        }, 250);
+    });
+
+    const cestInput = document.getElementById('prod-cest');
+    let cestTimer = null;
+    cestInput.addEventListener('input', () => {
+        clearTimeout(cestTimer);
+        const q = cestInput.value.trim();
+        if (q.length < 2) return;
+        cestTimer = setTimeout(async () => {
+            try {
+                const r = await fetch(`?api=cest_search&q=${encodeURIComponent(q)}`);
+                const res = await r.json();
+                if (!res.ok) return;
+                document.getElementById('cest-list').innerHTML = res.data
+                    .map((it) => `<option value="${esc(it.cest)}">${esc(it.cest)} (NCM ${esc(it.ncm)}) - ${esc(it.descricao)}</option>`)
+                    .join('');
+            } catch (_) {}
+        }, 250);
+    });
+
+    document.getElementById('btn-buscar-gtin').addEventListener('click', async () => {
+        const gtin = document.getElementById('prod-gtin').value.replace(/\D/g, '');
+        if (![8, 12, 13, 14].includes(gtin.length)) {
+            toast('Informe um GTIN/EAN com 8, 12, 13 ou 14 dígitos.', 'warn');
+            return;
+        }
+        try {
+            toast('Consultando GTIN / EAN...', 'warn');
+            const r = await fetch(`?api=gtin_lookup&gtin=${encodeURIComponent(gtin)}`);
+            const res = await r.json();
+            if (!r.ok || !res.ok) throw new Error(res.error || 'Erro ao consultar GTIN');
+            const d = res.data;
+            const form = document.getElementById('form-produto');
+            if (d.descricao && form.elements['descricao']) {
+                form.elements['descricao'].value = (d.descricao + (d.marca ? ' ' + d.marca : '')).toUpperCase().slice(0, 120);
+            }
+            toast(res.message, d.dv_valido ? 'ok' : 'warn');
+        } catch (err) {
+            toast(err.message, 'error');
+        }
+    });
+
+    async function autoPreencherProduto(query) {
+        const q = String(query || '').trim();
+        if (q.length < 2) {
+            toast('Digite ao menos 2 caracteres (descrição, NCM, CEST ou GTIN).', 'warn');
+            return;
+        }
+        try {
+            const r = await fetch(`?api=produto_fiscal_lookup&q=${encodeURIComponent(q)}`);
+            const res = await r.json();
+            if (!r.ok || !res.ok) throw new Error(res.error || 'Erro na busca fiscal');
+            const d = res.data;
+            const form = document.getElementById('form-produto');
+            if (d.descricao && !form.elements['descricao'].value.trim()) form.elements['descricao'].value = d.descricao;
+            if (d.ncm) form.elements['ncm'].value = d.ncm;
+            if (d.cest) form.elements['cest'].value = d.cest;
+            if (d.gtin) form.elements['ean'].value = d.gtin;
+
+            const box = document.getElementById('prod-fiscal-status');
+            box.classList.remove('hidden');
+            const j = d.justificativas || {};
+            box.innerHTML = `
+                <div class="font-semibold text-indigo-800">Análise fiscal automática para "${esc(q)}"</div>
+                <div><strong>NCM:</strong> ${d.ncm ? esc(d.ncm) : '<span class="text-amber-700">' + esc(j.ncm) + '</span>'}</div>
+                <div><strong>CEST:</strong> ${d.cest ? esc(d.cest) : '<span class="text-amber-700">' + esc(j.cest) + '</span>'}</div>
+                <div><strong>GTIN/EAN:</strong> ${d.gtin && d.gtin.toUpperCase() !== 'SEM GTIN' ? esc(d.gtin) : '<span class="text-amber-700">' + esc(j.gtin) + '</span>'}</div>
+            `;
+            toast('Dados fiscais analisados e carregados!');
+        } catch (err) {
+            toast(err.message, 'error');
+        }
+    }
+
+    document.getElementById('btn-auto-desc').addEventListener('click', () => {
+        autoPreencherProduto(document.getElementById('prod-desc').value);
+    });
+    document.getElementById('prod-ncm').addEventListener('blur', (e) => {
+        if (e.target.value.replace(/\D/g, '').length === 8) autoPreencherProduto(e.target.value);
+    });
+    document.getElementById('prod-cest').addEventListener('blur', (e) => {
+        if (e.target.value.replace(/\D/g, '').length === 7) autoPreencherProduto(e.target.value);
+    });
+
+    loadDashboard();
+});
