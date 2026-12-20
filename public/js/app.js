@@ -353,6 +353,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 itens,
             });
             toast(res.message);
+            e.target.reset();
+            const list = document.getElementById('venda-itens-list');
+            list.innerHTML = '';
+            if (state.produtos.length > 0) addVendaItemRow();
+            recalcVenda();
             loadVendasTab();
         } catch (err) {
             toast(err.message, 'error');
@@ -379,6 +384,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const res = await api('produto_save', payload);
             toast(res.message);
             e.target.reset();
+            document.getElementById('prod-fiscal-status').classList.add('hidden');
             loadProdutos();
         } catch (err) {
             toast(err.message, 'error');
@@ -405,6 +411,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const res = await r.json();
             if (!res.ok) throw new Error(res.error);
             toast(res.message);
+            e.target.reset();
             loadConfig();
         } catch (err) {
             toast(err.message, 'error');
@@ -464,10 +471,12 @@ document.addEventListener('DOMContentLoaded', () => {
             const res = await api('nota_consultar_chave', { chave });
             const d = res.data.decodificada;
             const s = res.data.sefaz;
+            const det = res.data.detalhes;
             box.classList.remove('hidden');
-            box.innerHTML = `
+
+            let html = `
                 <div class="font-semibold text-emerald-700 mb-2">Chave válida (DV ${esc(d.dv)}) — cStat ${esc(s.cstat || '-')}: ${esc(s.xmotivo || '-')}</div>
-                <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
                     <div><span class="text-slate-500">UF (cUF):</span> <strong class="font-mono">${esc(d.cUF)}</strong></div>
                     <div><span class="text-slate-500">Ano/Mês:</span> <strong class="font-mono">${esc(d.aamm)}</strong></div>
                     <div><span class="text-slate-500">CNPJ Emitente:</span> <strong class="font-mono">${esc(d.cnpj)}</strong></div>
@@ -478,6 +487,79 @@ document.addEventListener('DOMContentLoaded', () => {
                     <div><span class="text-slate-500">Endpoint:</span> <strong class="font-mono">${esc(s.endpoint || '-')}</strong></div>
                 </div>
             `;
+
+            if (det) {
+                const em = det.emitente || {};
+                const dest = det.destinatario;
+                const imp = det.impostos || {};
+                const itensHtml = (det.itens || []).length
+                    ? det.itens.map((it) => `
+                        <tr class="border-t border-slate-200">
+                            <td class="px-2 py-1 font-mono">${esc(it.codigo)}</td>
+                            <td class="px-2 py-1">${esc(it.descricao)}</td>
+                            <td class="px-2 py-1 font-mono">${esc(it.ncm)}</td>
+                            <td class="px-2 py-1 font-mono">${esc(it.cfop)}</td>
+                            <td class="px-2 py-1 text-right">${Number(it.quantidade).toLocaleString('pt-BR')}</td>
+                            <td class="px-2 py-1 text-right">${fmtMoney(it.valor_unitario)}</td>
+                            <td class="px-2 py-1 text-right font-medium">${fmtMoney(it.valor_total)}</td>
+                        </tr>`).join('')
+                    : '<tr><td colspan="7" class="px-2 py-2 text-center text-slate-400">Sem itens detalhados (nota importada apenas via resumo do PDF).</td></tr>';
+
+                html += `
+                    <div class="space-y-3 border-t border-slate-300 pt-3">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div class="p-3 bg-white border border-slate-200 rounded">
+                                <div class="font-bold text-slate-700 mb-1 uppercase text-[10px]">Identificação do Emitente</div>
+                                <div><strong>${esc(em.razao_social || '-')}</strong></div>
+                                <div>CNPJ: <span class="font-mono">${esc(em.cnpj || '-')}</span> | IE: <span class="font-mono">${esc(em.ie || '-')}</span></div>
+                                <div>${esc(em.logradouro || '')}, ${esc(em.numero || '')} — ${esc(em.municipio || '')}/${esc(em.uf || '')}</div>
+                                <div class="mt-1"><strong>Natureza da Operação:</strong> ${esc(det.natureza_operacao || '-')}</div>
+                                <div><strong>Protocolo:</strong> <span class="font-mono">${esc(det.protocolo || '-')}</span></div>
+                            </div>
+                            <div class="p-3 bg-white border border-slate-200 rounded">
+                                <div class="font-bold text-slate-700 mb-1 uppercase text-[10px]">Destinatário / Remetente</div>
+                                ${dest ? `
+                                    <div><strong>${esc(dest.nome_razao)}</strong></div>
+                                    <div>CPF/CNPJ: <span class="font-mono">${esc(dest.cpf_cnpj)}</span> | IE: <span class="font-mono">${esc(dest.ie || '-')}</span></div>
+                                    <div>${esc(dest.logradouro || '')}, ${esc(dest.numero || '')} — ${esc(dest.municipio || '')}/${esc(dest.uf || '')}</div>
+                                ` : '<div class="text-slate-400">Consumidor não identificado / não vinculado.</div>'}
+                                <div class="mt-2 pt-2 border-t border-slate-200">
+                                    <div class="font-bold text-slate-700 uppercase text-[10px]">Transportador</div>
+                                    <div>Frete: <strong>${esc(det.transportador?.modalidade_frete || '9 - Sem Frete')}</strong></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white border border-slate-200 rounded overflow-hidden">
+                            <div class="px-3 py-1.5 bg-slate-100 font-bold text-slate-700 uppercase text-[10px]">Dados dos Produtos / Serviços</div>
+                            <table class="w-full text-[11px] text-left">
+                                <thead class="bg-slate-50 text-slate-500">
+                                    <tr><th class="px-2 py-1">Cód.</th><th class="px-2 py-1">Descrição</th><th class="px-2 py-1">NCM</th><th class="px-2 py-1">CFOP</th><th class="px-2 py-1 text-right">Qtd</th><th class="px-2 py-1 text-right">V. Unit</th><th class="px-2 py-1 text-right">V. Total</th></tr>
+                                </thead>
+                                <tbody>${itensHtml}</tbody>
+                            </table>
+                        </div>
+
+                        <div class="p-3 bg-white border border-slate-200 rounded">
+                            <div class="font-bold text-slate-700 mb-1.5 uppercase text-[10px]">Cálculo do Imposto</div>
+                            <div class="grid grid-cols-2 md:grid-cols-5 gap-2 text-right">
+                                <div><span class="block text-[10px] text-slate-500">Produtos</span><strong>${fmtMoney(imp.valor_produtos)}</strong></div>
+                                <div><span class="block text-[10px] text-slate-500">Desconto</span><strong>${fmtMoney(imp.valor_desconto)}</strong></div>
+                                <div><span class="block text-[10px] text-slate-500">Frete</span><strong>${fmtMoney(imp.valor_frete)}</strong></div>
+                                <div><span class="block text-[10px] text-slate-500">ICMS</span><strong>${fmtMoney(imp.valor_icms)}</strong></div>
+                                <div><span class="block text-[10px] text-slate-500">Total NF-e</span><strong class="text-indigo-700">${fmtMoney(imp.valor_total)}</strong></div>
+                                <div><span class="block text-[10px] text-slate-500">PIS</span><strong>${fmtMoney(imp.valor_pis)}</strong></div>
+                                <div><span class="block text-[10px] text-slate-500">COFINS</span><strong>${fmtMoney(imp.valor_cofins)}</strong></div>
+                                <div><span class="block text-[10px] text-slate-500">IBS (Reforma)</span><strong>${fmtMoney(imp.valor_ibs)}</strong></div>
+                                <div><span class="block text-[10px] text-slate-500">CBS (Reforma)</span><strong>${fmtMoney(imp.valor_cbs)}</strong></div>
+                                <div><span class="block text-[10px] text-slate-500">IS (Seletivo)</span><strong>${fmtMoney(imp.valor_is)}</strong></div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            box.innerHTML = html;
             toast(`Chave validada! cStat ${s.cstat || '-'}`);
         } catch (err) {
             box.classList.add('hidden');
@@ -585,6 +667,19 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.target.value.replace(/\D/g, '').length === 7) autoPreencherProduto(e.target.value);
     });
 
+    document.querySelectorAll('.import-tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const target = btn.dataset.importTab;
+            document.querySelectorAll('.import-tab-btn').forEach((b) => {
+                const active = b.dataset.importTab === target;
+                b.className = 'import-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ' +
+                    (active ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200');
+            });
+            document.getElementById('import-panel-xml').classList.toggle('hidden', target !== 'xml');
+            document.getElementById('import-panel-pdf').classList.toggle('hidden', target !== 'pdf');
+        });
+    });
+
     document.getElementById('form-importar-xml').addEventListener('submit', async (e) => {
         e.preventDefault();
         const fd = new FormData(e.target);
@@ -597,6 +692,85 @@ document.addEventListener('DOMContentLoaded', () => {
             e.target.reset();
             loadNotas();
         } catch (err) {
+            toast(err.message, 'error');
+        }
+    });
+
+    document.getElementById('form-importar-pdf').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const box = document.getElementById('resultado-pdf');
+        const fd = new FormData(e.target);
+        try {
+            toast('Extraindo dados do DANFE PDF...', 'warn');
+            const r = await fetch('?api=nota_importar_pdf', { method: 'POST', body: fd });
+            const res = await r.json();
+            if (!r.ok || !res.ok) throw new Error(res.error || 'Erro ao ler PDF');
+            const d = res.data;
+            if (d.chave) {
+                document.getElementById('input-chave-consulta').value = d.chave;
+            }
+            box.classList.remove('hidden');
+            box.innerHTML = `
+                <div class="font-semibold text-indigo-800 mb-3">Dados extraídos do PDF — revise e salve no sistema</div>
+                <form id="form-salvar-pdf" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                    <div class="md:col-span-2">
+                        <label class="block text-slate-600 font-medium mb-1">Chave de Acesso (44 dígitos)</label>
+                        <input name="chave" value="${esc(d.chave || '')}" required class="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 font-medium mb-1">Protocolo</label>
+                        <input name="protocolo" value="${esc(d.protocolo || '')}" class="w-full rounded border border-slate-300 px-2.5 py-1.5 font-mono bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 font-medium mb-1">Natureza da Operação</label>
+                        <input name="natureza_operacao" value="${esc(d.natureza_operacao || 'VENDA DE MERCADORIA')}" class="w-full rounded border border-slate-300 px-2.5 py-1.5 bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 font-medium mb-1">Data de Emissão</label>
+                        <input name="data_emissao" type="date" value="${esc(d.data_emissao || '')}" class="w-full rounded border border-slate-300 px-2.5 py-1.5 bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 font-medium mb-1">Inscrição Estadual</label>
+                        <input name="ie" value="${esc(d.ie || '')}" class="w-full rounded border border-slate-300 px-2.5 py-1.5 bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 font-medium mb-1">Valor Produtos (R$)</label>
+                        <input name="valor_produtos" type="number" step="0.01" value="${esc(d.valor_produtos ?? d.valor_total ?? 0)}" class="w-full rounded border border-slate-300 px-2.5 py-1.5 bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 font-medium mb-1">Desconto (R$)</label>
+                        <input name="valor_desconto" type="number" step="0.01" value="${esc(d.valor_desconto ?? 0)}" class="w-full rounded border border-slate-300 px-2.5 py-1.5 bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-slate-600 font-medium mb-1">Valor Total da Nota (R$)</label>
+                        <input name="valor_total" type="number" step="0.01" value="${esc(d.valor_total ?? 0)}" class="w-full rounded border border-slate-300 px-2.5 py-1.5 font-bold bg-white">
+                    </div>
+                    <div class="md:col-span-3 text-slate-600">
+                        <strong>CNPJs encontrados:</strong> <span class="font-mono">${esc((d.cnpjs_encontrados || []).join(', ') || '-')}</span>
+                    </div>
+                    <div class="md:col-span-3 flex justify-end pt-1">
+                        <button type="submit" class="px-4 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 cursor-pointer">Salvar Nota no Sistema</button>
+                    </div>
+                </form>
+            `;
+            document.getElementById('form-salvar-pdf').addEventListener('submit', async (ev) => {
+                ev.preventDefault();
+                try {
+                    const payload = Object.fromEntries(new FormData(ev.target).entries());
+                    const saved = await api('nota_salvar_pdf', payload);
+                    toast(saved.message);
+                    document.getElementById('form-importar-pdf').reset();
+                    document.getElementById('input-chave-consulta').value = '';
+                    box.classList.add('hidden');
+                    box.innerHTML = '';
+                    loadNotas();
+                } catch (saveErr) {
+                    toast(saveErr.message, 'error');
+                }
+            });
+            toast(res.message);
+        } catch (err) {
+            box.classList.add('hidden');
             toast(err.message, 'error');
         }
     });

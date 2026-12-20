@@ -407,6 +407,17 @@ if (isset($_GET['api'])) {
                 $res = $nfService->importarXml($content);
                 Response::ok($res, 'XML importado com sucesso! (' . $res['itens'] . ' itens)');
 
+            case 'nota_importar_pdf':
+                if (empty($_FILES['pdf_file']) || $_FILES['pdf_file']['error'] !== UPLOAD_ERR_OK) {
+                    Response::error('Selecione um arquivo .pdf válido.');
+                }
+                $res = $nfService->extrairDadosPdf($_FILES['pdf_file']['tmp_name']);
+                Response::ok($res, $res['chave'] ? 'Dados extraídos do PDF com sucesso!' : 'PDF lido, mas a chave de 44 dígitos não foi encontrada automaticamente.');
+
+            case 'nota_salvar_pdf':
+                $res = $nfService->salvarNotaExtraida($body);
+                Response::ok($res, 'Nota fiscal #' . $res['numero'] . ' armazenada no sistema!');
+
             case 'ncm_search':
                 $q = mb_strtolower(trim((string) ($_GET['q'] ?? '')), 'UTF-8');
                 if (mb_strlen($q, 'UTF-8') < 2) {

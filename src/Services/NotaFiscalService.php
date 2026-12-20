@@ -235,11 +235,9 @@ class NotaFiscalService
             }
 
             // Atualiza numeração sequencial do emitente
-            $this->saveXmlFile('evento_canc_' . $chave, $signedEvento, 'eventos');
 
         $this->pdo->prepare("UPDATE emitentes SET {$numCol} = ? WHERE id = ?")->execute([$numero, $emitente['id']]);
             if ($autorizada) {
-                $this->saveXmlFile('evento_canc_' . $chave, $signedEvento, 'eventos');
 
         $this->pdo->prepare("UPDATE vendas SET status = 'faturada' WHERE id = ?")->execute([$vendaId]);
             }
@@ -309,7 +307,6 @@ class NotaFiscalService
 
         $ok = in_array($res['cstat'] ?? '', ['135', '136', '155'], true);
         if ($ok) {
-            $this->saveXmlFile('evento_canc_' . $chave, $signedEvento, 'eventos');
 
         $this->pdo->prepare("UPDATE notas_fiscais SET status = 'cancelada', cstat = ?, xmotivo = ? WHERE id = ?")
                 ->execute([$res['cstat'], $res['xmotivo'], $nfId]);
@@ -377,7 +374,6 @@ class NotaFiscalService
 
         $this->log($nfId, 'RecepcaoEvento4', $ambiente, $res);
 
-        $this->saveXmlFile('evento_canc_' . $chave, $signedEvento, 'eventos');
 
         $this->pdo->prepare(
             'INSERT INTO nota_fiscal_eventos (nota_fiscal_id, tipo_evento, seq_evento, descricao_evento, justificativa, protocolo, cstat, xmotivo, xml_envio, xml_retorno)
@@ -435,6 +431,48 @@ class NotaFiscalService
         $sefaz = $client->consultarProtocolo($emitente, $modelo === '65' ? '65' : '55', $chave, $cert);
         $this->log(null, 'NFeConsultaProtocolo4', (int) $emitente['ambiente'], $sefaz);
 
+        // Busca nota completa no banco local, se já existir
+        $stmtLocal = $this->pdo->prepare('SELECT * FROM notas_fiscais WHERE chave_acesso = ? LIMIT 1');
+        $stmtLocal->execute([$chave]);
+        $notaLocal = $stmtLocal->fetch() ?: null;
+
+        $detalhes = null;
+        if ($notaLocal) {
+            $emitLocal = $this->pdo->query('SELECT razao_social, nome_fantasia, cnpj, ie, crt, logradouro, numero, bairro, municipio, uf, cep FROM emitentes WHERE id = ' . (int) $notaLocal['emitente_id'])->fetch() ?: $emitente;
+            $destLocal = $notaLocal['cliente_id']
+                ? ($this->pdo->query('SELECT nome_razao, cpf_cnpj, ie, logradouro, numero, bairro, municipio, uf, cep FROM clientes WHERE id = ' . (int) $notaLocal['cliente_id'])->fetch() ?: null)
+                : null;
+            $stIt = $this->pdo->prepare('SELECT codigo, descricao, ncm, cest, cfop, unidade, quantidade, valor_unitario, valor_desconto, valor_total, base_icms, aliq_icms, valor_icms, valor_ibs, valor_cbs, valor_is FROM nota_fiscal_itens WHERE nota_fiscal_id = ? ORDER BY n_item');
+            $stIt->execute([$notaLocal['id']]);
+            $itensLocal = $stIt->fetchAll();
+
+            $detalhes = [
+                'id' => (int) $notaLocal['id'],
+                'natureza_operacao' => $notaLocal['natureza_operacao'],
+                'protocolo' => $notaLocal['protocolo'],
+                'data_emissao' => $notaLocal['data_emissao'],
+                'status' => $notaLocal['status'],
+                'emitente' => $emitLocal,
+                'destinatario' => $destLocal,
+                'itens' => $itensLocal,
+                'impostos' => [
+                    'valor_produtos' => (float) $notaLocal['valor_produtos'],
+                    'valor_desconto' => (float) $notaLocal['valor_desconto'],
+                    'valor_frete' => (float) $notaLocal['valor_frete'],
+                    'valor_icms' => (float) $notaLocal['valor_icms'],
+                    'valor_pis' => (float) $notaLocal['valor_pis'],
+                    'valor_cofins' => (float) $notaLocal['valor_cofins'],
+                    'valor_ibs' => (float) ($notaLocal['valor_ibs'] ?? 0),
+                    'valor_cbs' => (float) ($notaLocal['valor_cbs'] ?? 0),
+                    'valor_is' => (float) ($notaLocal['valor_is'] ?? 0),
+                    'valor_total' => (float) $notaLocal['valor_total'],
+                ],
+                'transportador' => [
+                    'modalidade_frete' => ((float) $notaLocal['valor_frete'] > 0) ? '0 - Por conta do Emitente' : '9 - Sem Ocorrência de Transporte (Sem Frete)',
+                ],
+            ];
+        }
+
         return [
             'decodificada' => $decoded,
             'sefaz' => [
@@ -443,6 +481,7 @@ class NotaFiscalService
                 'protocolo' => $sefaz['protocolo'] ?? null,
                 'endpoint' => $sefaz['endpoint'] ?? null,
             ],
+            'detalhes' => $detalhes,
         ];
     }
 
@@ -629,6 +668,220 @@ class NotaFiscalService
         ];
     }
 
+    public function extrairDadosPdf(string $pdfPath): array
+    {
+        if (!is_file($pdfPath)) {
+            throw new RuntimeException('Arquivo PDF não encontrado.');
+        }
+
+        $text = '';
+        if (class_exists(\Smalot\PdfParser\Parser::class)) {
+            try {
+                $parser = new \Smalot\PdfParser\Parser();
+                $pdf = $parser->parseFile($pdfPath);
+                $text = $pdf->getText();
+            } catch (\Throwable) {
+                $text = '';
+            }
+        }
+
+        if (trim($text) === '') {
+            $pdftotext = trim((string) @shell_exec('where pdftotext 2>NUL'));
+            if ($pdftotext !== '') {
+                $tmpTxt = tempnam(sys_get_temp_dir(), 'danfe_');
+                if ($tmpTxt !== false) {
+                    @exec('pdftotext -layout ' . escapeshellarg($pdfPath) . ' ' . escapeshellarg($tmpTxt));
+                    if (is_file($tmpTxt)) {
+                        $text = (string) file_get_contents($tmpTxt);
+                        @unlink($tmpTxt);
+                    }
+                }
+            }
+        }
+
+        if (trim($text) === '') {
+            $raw = (string) file_get_contents($pdfPath);
+            $chunks = [];
+            if (preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $raw, $m)) {
+                foreach ($m[1] as $stream) {
+                    $decoded = @gzuncompress($stream);
+                    if ($decoded === false) {
+                        $decoded = @gzinflate($stream);
+                    }
+                    if ($decoded === false) {
+                        continue;
+                    }
+                    if (preg_match_all('/\(([^()]*)\)/', $decoded, $tm)) {
+                        $part = implode(' ', $tm[1]);
+                        // Dompdf/fontes Unicode gravam strings em UTF-16BE (com bytes \x00 intercalados)
+                        $part = str_replace("\x00", '', $part);
+                        $chunks[] = $part;
+                    }
+                }
+            }
+            $text = implode("\n", $chunks);
+        }
+
+        // Remove bytes nulos remanescentes e normaliza encoding
+        $text = str_replace("\x00", '', $text);
+        if (!mb_check_encoding($text, 'UTF-8')) {
+            $text = mb_convert_encoding($text, 'UTF-8', 'ISO-8859-1');
+        }
+
+        if (trim($text) === '') {
+            throw new RuntimeException('Não foi possível extrair texto deste PDF (pode ser imagem escaneada). Use a aba Importar XML.');
+        }
+
+        // Extrai Chave de Acesso (44 dígitos com ou sem espaços)
+        $chave = null;
+        if (preg_match('/\b\d{4}\s+\d{4}\s+\d{4}\s+\d{4}\s+\d{4}\s+\d{4}\s+\d{4}\s+\d{4}\s+\d{4}\s+\d{4}\s+\d{4}\b/', $text, $mc)) {
+            $chave = Validator::onlyDigits($mc[0]);
+        } elseif (preg_match('/((?:1[1-7]|2[1-9]|3[1-35]|4[1-3]|5[0-3])\d{2}\d{14}(?:55|65)\d{22})/', preg_replace('/\s+/', '', $text) ?? '', $mc2)) {
+            $chave = $mc2[1];
+        } elseif (preg_match('/(?:\d[\s\.]*){44}/', $text, $mc3)) {
+            $digits = Validator::onlyDigits($mc3[0]);
+            if (strlen($digits) >= 44) {
+                $chave = substr($digits, 0, 44);
+            }
+        }
+
+        // Extrai CNPJs (com ou sem máscara)
+        $cnpjList = [];
+        if (preg_match_all('/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/', $text, $cnpjs)) {
+            $cnpjList = array_merge($cnpjList, $cnpjs[0]);
+        }
+        if (preg_match_all('/CNPJ[:\s]*(\d{14})/i', $text, $cnpjsRaw)) {
+            $cnpjList = array_merge($cnpjList, $cnpjsRaw[1]);
+        }
+        $cnpjList = array_values(array_unique($cnpjList));
+
+        // Extrai Protocolo (15 a 17 dígitos geralmente após PROTOCOLO ou 217/117)
+        $protocolo = null;
+        if (preg_match('/(?:PROTOCOLO|AUTORIZA[ÇC][ÃA]O)[^0-9]{0,40}(\d{15,17})/i', $text, $mp)) {
+            $protocolo = $mp[1];
+        } elseif (preg_match('/\b([12]17\d{12,14})\b/', $text, $mp2)) {
+            $protocolo = $mp2[1];
+        }
+
+        // Extrai Valor Total da Nota
+        $valorTotal = null;
+        if (preg_match('/(?:VALOR\s+TOTAL\s+DA\s+(?:NOTA|NF-?E)|TOTAL\s+DA\s+NF-?E)[^0-9]{0,30}([\d\.]+,\d{2})/i', $text, $mv)) {
+            $valorTotal = (float) str_replace(['.', ','], ['', '.'], $mv[1]);
+        }
+
+        // Extrai Valor Total dos Produtos
+        $valorProdutos = $valorTotal;
+        if (preg_match('/VALOR\s+TOTAL\s+DOS\s+PRODUTOS[^0-9]{0,30}([\d\.]+,\d{2})/i', $text, $mvp)) {
+            $valorProdutos = (float) str_replace(['.', ','], ['', '.'], $mvp[1]);
+        }
+
+        // Extrai Desconto
+        $valorDesconto = 0.0;
+        if (preg_match('/DESCONTO[^0-9]{0,20}([\d\.]+,\d{2})/i', $text, $mvd)) {
+            $valorDesconto = (float) str_replace(['.', ','], ['', '.'], $mvd[1]);
+        }
+
+        // Extrai Data de Emissão
+        $dataEmissao = date('Y-m-d');
+        if (preg_match('/(\d{2})\/(\d{2})\/(\d{4})/', $text, $md)) {
+            $dataEmissao = "{$md[3]}-{$md[2]}-{$md[1]}";
+        }
+
+        // Extrai Natureza da Operação
+        $natOp = 'VENDA DE MERCADORIA';
+        if (preg_match('/VENDA\s+[A-ZÀ-Ú\s\-]{3,45}(?:SAIDA|SAÍDA|UF|ESTADO|MERCADORIA)/iu', $text, $mn)) {
+            $natOp = trim(preg_replace('/\s+/', ' ', $mn[0]) ?? $natOp);
+        }
+
+        // Extrai Inscrição Estadual
+        $ie = null;
+        if (preg_match('/\b(29\d{7})\b/', $text, $mie)) {
+            $ie = $mie[1];
+        }
+
+        $decodedKey = null;
+        if ($chave !== null && strlen($chave) === 44) {
+            $decodedKey = [
+                'cUF' => substr($chave, 0, 2),
+                'aamm' => substr($chave, 2, 4),
+                'cnpj' => substr($chave, 6, 14),
+                'modelo' => substr($chave, 20, 2),
+                'serie' => (int) substr($chave, 22, 3),
+                'numero' => (int) substr($chave, 25, 9),
+                'dv' => substr($chave, 43, 1),
+            ];
+        }
+
+        return [
+            'chave' => $chave,
+            'decodificada' => $decodedKey,
+            'cnpjs_encontrados' => $cnpjList,
+            'ie' => $ie,
+            'data_emissao' => $dataEmissao,
+            'natureza_operacao' => $natOp,
+            'protocolo' => $protocolo,
+            'valor_produtos' => $valorProdutos,
+            'valor_desconto' => $valorDesconto,
+            'valor_total' => $valorTotal,
+            'preview_texto' => mb_substr(preg_replace('/\s+/', ' ', $text) ?? '', 0, 500, 'UTF-8'),
+        ];
+    }
+
+    public function salvarNotaExtraida(array $data): array
+    {
+        $chave = Validator::onlyDigits((string) ($data['chave'] ?? ''));
+        if (strlen($chave) !== 44) {
+            throw new RuntimeException('A chave de acesso deve conter 44 dígitos.');
+        }
+
+        $stmtExists = $this->pdo->prepare('SELECT id FROM notas_fiscais WHERE chave_acesso = ?');
+        $stmtExists->execute([$chave]);
+        if ($stmtExists->fetchColumn()) {
+            throw new RuntimeException('Esta nota fiscal já está armazenada no sistema.');
+        }
+
+        $emitente = $this->getEmitente();
+        $modelo = substr($chave, 20, 2);
+        $serie = (int) substr($chave, 22, 3);
+        $numero = (int) substr($chave, 25, 9);
+        $cnf = substr($chave, 35, 8);
+        $dv = substr($chave, 43, 1);
+        $natOp = Validator::sanitizeText((string) ($data['natureza_operacao'] ?? 'IMPORTADA VIA PDF'), 60);
+        $protocolo = trim((string) ($data['protocolo'] ?? '')) ?: null;
+        $dataEmi = !empty($data['data_emissao']) ? $data['data_emissao'] . ' 12:00:00' : date('Y-m-d H:i:s');
+        $vTotal = (float) ($data['valor_total'] ?? 0);
+        $vProd = (float) ($data['valor_produtos'] ?? $vTotal);
+        $vDesc = (float) ($data['valor_desconto'] ?? 0);
+        $infCpl = trim((string) ($data['observacoes'] ?? 'Importada via leitura de DANFE PDF')) ?: null;
+
+        $this->pdo->prepare(
+            'INSERT INTO notas_fiscais (
+                venda_id, emitente_id, cliente_id, modelo, serie, numero, chave_acesso, cnf, dv,
+                natureza_operacao, tipo_operacao, finalidade, indicador_presenca, forma_pagamento,
+                ambiente, status, protocolo, cstat, xmotivo, data_emissao, data_autorizacao,
+                valor_produtos, valor_desconto, valor_frete, valor_icms, valor_pis, valor_cofins,
+                valor_ibs, valor_cbs, valor_is, valor_total, informacoes_complementares
+            ) VALUES (
+                NULL, ?, NULL, ?, ?, ?, ?, ?, ?,
+                ?, 1, 1, 1, "99",
+                1, "autorizada", ?, "100", "Armazenada via PDF", ?, ?,
+                ?, ?, 0, 0, 0, 0,
+                0, 0, 0, ?, ?
+            )'
+        )->execute([
+            $emitente['id'], $modelo, $serie, $numero, $chave, $cnf, $dv,
+            $natOp, $protocolo, $dataEmi, $dataEmi,
+            $vProd, $vDesc, $vTotal, $infCpl,
+        ]);
+
+        return [
+            'id' => (int) $this->pdo->lastInsertId(),
+            'chave' => $chave,
+            'numero' => $numero,
+            'serie' => $serie,
+        ];
+    }
+
     private function saveXmlFile(string $name, string $content, string $subdir = 'nfe'): void
     {
         $dir = $this->config['paths']['xml'] . DIRECTORY_SEPARATOR . $subdir;
@@ -640,8 +893,6 @@ class NotaFiscalService
 
     private function log(?int $nfId, string $servico, int $ambiente, array $res): void
     {
-        $this->saveXmlFile('evento_canc_' . $chave, $signedEvento, 'eventos');
-
         $this->pdo->prepare(
             'INSERT INTO nota_fiscal_logs (nota_fiscal_id, servico, ambiente, endpoint, http_code, cstat, xmotivo, tempo_ms, request_xml, response_xml)
              VALUES (?,?,?,?,?,?,?,?,?,?)'

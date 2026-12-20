@@ -151,11 +151,25 @@
                     <div id="resultado-chave" class="hidden mt-4 p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs"></div>
                 </div>
                 <div class="bg-white rounded-xl border border-slate-200 p-5">
-                    <h3 class="font-semibold text-sm mb-2">Importar XML de NF-e / NFC-e (puxa todos os dados e itens automaticamente)</h3>
-                    <form id="form-importar-xml" class="flex flex-wrap items-center gap-3 text-sm">
-                        <input type="file" name="xml_file" accept=".xml" required class="text-xs">
-                        <button type="submit" class="px-4 py-1.5 rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700 cursor-pointer">Importar XML</button>
-                    </form>
+                    <div class="flex items-center gap-2 border-b border-slate-200 pb-3 mb-4">
+                        <button type="button" data-import-tab="xml" class="import-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white cursor-pointer">Importar XML</button>
+                        <button type="button" data-import-tab="pdf" class="import-tab-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">Importar PDF (DANFE)</button>
+                    </div>
+                    <div id="import-panel-xml">
+                        <p class="text-xs text-slate-500 mb-2">Envie um arquivo <code>.xml</code> (NF-e / NFC-e) para importar todos os dados, destinatário, impostos (ICMS, PIS, COFINS, IBS/CBS/IS) e itens automaticamente.</p>
+                        <form id="form-importar-xml" class="flex flex-wrap items-center gap-3 text-sm">
+                            <input type="file" name="xml_file" accept=".xml" required class="text-xs">
+                            <button type="submit" class="px-4 py-1.5 rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700 cursor-pointer">Importar XML</button>
+                        </form>
+                    </div>
+                    <div id="import-panel-pdf" class="hidden">
+                        <p class="text-xs text-slate-500 mb-2">Envie um DANFE em <code>.pdf</code> (com texto selecionável) para extrair chave de acesso, CNPJ, número, série, protocolo e valor total.</p>
+                        <form id="form-importar-pdf" class="flex flex-wrap items-center gap-3 text-sm">
+                            <input type="file" name="pdf_file" accept=".pdf" required class="text-xs">
+                            <button type="submit" class="px-4 py-1.5 rounded-lg bg-rose-600 text-white font-medium hover:bg-rose-700 cursor-pointer">Extrair Dados do PDF</button>
+                        </form>
+                        <div id="resultado-pdf" class="hidden mt-4 p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs"></div>
+                    </div>
                 </div>
                 <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
                     <div class="px-5 py-3.5 border-b border-slate-200 font-semibold text-sm">Notas Fiscais Emitidas (NF-e 55 / NFC-e 65)</div>
