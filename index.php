@@ -396,6 +396,17 @@ if (isset($_GET['api'])) {
                 $res = $nfService->consultarChave((string) ($body['chave'] ?? ''));
                 Response::ok($res, 'Chave validada e consultada com sucesso.');
 
+            case 'nota_importar_xml':
+                if (empty($_FILES['xml_file']) || $_FILES['xml_file']['error'] !== UPLOAD_ERR_OK) {
+                    Response::error('Selecione um arquivo .xml válido.');
+                }
+                $content = file_get_contents($_FILES['xml_file']['tmp_name']);
+                if ($content === false || trim($content) === '') {
+                    Response::error('Arquivo XML vazio.');
+                }
+                $res = $nfService->importarXml($content);
+                Response::ok($res, 'XML importado com sucesso! (' . $res['itens'] . ' itens)');
+
             case 'ncm_search':
                 $q = mb_strtolower(trim((string) ($_GET['q'] ?? '')), 'UTF-8');
                 if (mb_strlen($q, 'UTF-8') < 2) {

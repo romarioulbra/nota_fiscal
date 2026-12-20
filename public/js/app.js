@@ -585,5 +585,21 @@ document.addEventListener('DOMContentLoaded', () => {
         if (e.target.value.replace(/\D/g, '').length === 7) autoPreencherProduto(e.target.value);
     });
 
+    document.getElementById('form-importar-xml').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        try {
+            toast('Lendo e importando XML da NF-e...', 'warn');
+            const r = await fetch('?api=nota_importar_xml', { method: 'POST', body: fd });
+            const res = await r.json();
+            if (!r.ok || !res.ok) throw new Error(res.error || 'Erro ao importar XML');
+            toast(res.message);
+            e.target.reset();
+            loadNotas();
+        } catch (err) {
+            toast(err.message, 'error');
+        }
+    });
+
     loadDashboard();
 });

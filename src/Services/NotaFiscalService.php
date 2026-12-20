@@ -446,6 +446,189 @@ class NotaFiscalService
         ];
     }
 
+    public function importarXml(string $xmlContent): array
+    {
+        $dom = new \DOMDocument();
+        if (!@$dom->loadXML($xmlContent)) {
+            throw new RuntimeException('Arquivo XML inválido ou corrompido.');
+        }
+
+        $infNFe = $dom->getElementsByTagName('infNFe')->item(0);
+        if (!$infNFe instanceof \DOMElement) {
+            throw new RuntimeException('Tag <infNFe> não encontrada no XML enviado.');
+        }
+
+        $chave = Validator::onlyDigits(str_replace('NFe', '', $infNFe->getAttribute('Id')));
+        if (strlen($chave) !== 44) {
+            throw new RuntimeException('Chave de acesso inválida no XML (esperado 44 dígitos).');
+        }
+
+        $stmtExists = $this->pdo->prepare('SELECT id FROM notas_fiscais WHERE chave_acesso = ?');
+        $stmtExists->execute([$chave]);
+        if ($stmtExists->fetchColumn()) {
+            throw new RuntimeException('Esta nota fiscal já está cadastrada/importada no sistema.');
+        }
+
+        $txt = static function (\DOMElement $parent, string $tag, string $default = ''): string {
+            $nodes = $parent->getElementsByTagName($tag);
+            return $nodes->length > 0 ? trim($nodes->item(0)->textContent) : $default;
+        };
+
+        $ide = $dom->getElementsByTagName('ide')->item(0);
+        $modelo = $ide instanceof \DOMElement ? $txt($ide, 'mod', substr($chave, 20, 2)) : substr($chave, 20, 2);
+        $serie = (int) ($ide instanceof \DOMElement ? $txt($ide, 'serie', '1') : substr($chave, 22, 3));
+        $numero = (int) ($ide instanceof \DOMElement ? $txt($ide, 'nNF', '1') : substr($chave, 25, 9));
+        $cnf = $ide instanceof \DOMElement ? $txt($ide, 'cNF', substr($chave, 35, 8)) : substr($chave, 35, 8);
+        $dv = $ide instanceof \DOMElement ? $txt($ide, 'cDV', substr($chave, 43, 1)) : substr($chave, 43, 1);
+        $natOp = $ide instanceof \DOMElement ? $txt($ide, 'natOp', 'IMPORTACAO XML') : 'IMPORTACAO XML';
+        $tpNF = (int) ($ide instanceof \DOMElement ? $txt($ide, 'tpNF', '1') : 1);
+        $finNFe = (int) ($ide instanceof \DOMElement ? $txt($ide, 'finNFe', '1') : 1);
+        $indPres = (int) ($ide instanceof \DOMElement ? $txt($ide, 'indPres', '1') : 1);
+        $tpAmb = (int) ($ide instanceof \DOMElement ? $txt($ide, 'tpAmb', '2') : 2);
+        $dhEmiRaw = $ide instanceof \DOMElement ? $txt($ide, 'dhEmi', date('Y-m-d H:i:s')) : date('Y-m-d H:i:s');
+        $dataEmissao = date('Y-m-d H:i:s', strtotime($dhEmiRaw) ?: time());
+
+        $protEl = $dom->getElementsByTagName('infProt')->item(0);
+        $protocolo = $protEl instanceof \DOMElement ? ($txt($protEl, 'nProt') ?: null) : null;
+        $cstat = $protEl instanceof \DOMElement ? ($txt($protEl, 'cStat') ?: '100') : '100';
+        $xmotivo = $protEl instanceof \DOMElement ? ($txt($protEl, 'xMotivo') ?: 'Importada via XML') : 'Importada via XML';
+        $status = $cstat === '101' ? 'cancelada' : ($cstat === '100' ? 'autorizada' : 'enviada');
+
+        // Destinatário (cadastra se não existir)
+        $clienteId = null;
+        $destEl = $dom->getElementsByTagName('dest')->item(0);
+        if ($destEl instanceof \DOMElement) {
+            $docDest = Validator::onlyDigits($txt($destEl, 'CNPJ') ?: $txt($destEl, 'CPF'));
+            if (in_array(strlen($docDest), [11, 14], true)) {
+                $stC = $this->pdo->prepare('SELECT id FROM clientes WHERE cpf_cnpj = ? LIMIT 1');
+                $stC->execute([$docDest]);
+                $existingId = $stC->fetchColumn();
+                if ($existingId) {
+                    $clienteId = (int) $existingId;
+                } else {
+                    $ed = $destEl->getElementsByTagName('enderDest')->item(0);
+                    $this->pdo->prepare(
+                        'INSERT INTO clientes (tipo_pessoa, cpf_cnpj, nome_razao, ie, ind_ie_dest, email, cep, logradouro, numero, bairro, codigo_municipio_ibge, municipio, uf)
+                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'
+                    )->execute([
+                        strlen($docDest) === 14 ? 'J' : 'F',
+                        $docDest,
+                        $txt($destEl, 'xNome', 'CLIENTE XML'),
+                        Validator::onlyDigits($txt($destEl, 'IE')) ?: null,
+                        (int) $txt($destEl, 'indIEDest', '9'),
+                        $txt($destEl, 'email') ?: null,
+                        $ed instanceof \DOMElement ? Validator::onlyDigits($txt($ed, 'CEP', '77001002')) : '77001002',
+                        $ed instanceof \DOMElement ? $txt($ed, 'xLgr', 'NAO INFORMADO') : 'NAO INFORMADO',
+                        $ed instanceof \DOMElement ? $txt($ed, 'nro', 'S/N') : 'S/N',
+                        $ed instanceof \DOMElement ? $txt($ed, 'xBairro', 'CENTRO') : 'CENTRO',
+                        $ed instanceof \DOMElement ? Validator::onlyDigits($txt($ed, 'cMun', '1721000')) : '1721000',
+                        $ed instanceof \DOMElement ? $txt($ed, 'xMun', 'Palmas') : 'Palmas',
+                        $ed instanceof \DOMElement ? strtoupper($txt($ed, 'UF', 'TO')) : 'TO',
+                    ]);
+                    $clienteId = (int) $this->pdo->lastInsertId();
+                }
+            }
+        }
+
+        $icmsTot = $dom->getElementsByTagName('ICMSTot')->item(0);
+        $vProd = $icmsTot instanceof \DOMElement ? (float) $txt($icmsTot, 'vProd', '0') : 0.0;
+        $vDesc = $icmsTot instanceof \DOMElement ? (float) $txt($icmsTot, 'vDesc', '0') : 0.0;
+        $vFrete = $icmsTot instanceof \DOMElement ? (float) $txt($icmsTot, 'vFrete', '0') : 0.0;
+        $vIcms = $icmsTot instanceof \DOMElement ? (float) $txt($icmsTot, 'vICMS', '0') : 0.0;
+        $vPis = $icmsTot instanceof \DOMElement ? (float) $txt($icmsTot, 'vPIS', '0') : 0.0;
+        $vCofins = $icmsTot instanceof \DOMElement ? (float) $txt($icmsTot, 'vCOFINS', '0') : 0.0;
+        $vTotal = $icmsTot instanceof \DOMElement ? (float) $txt($icmsTot, 'vNF', '0') : 0.0;
+
+        $ibsCbsTot = $dom->getElementsByTagName('IBSCBSTot')->item(0);
+        $vIbs = $ibsCbsTot instanceof \DOMElement ? (float) $txt($ibsCbsTot, 'vIBS', '0') : 0.0;
+        $vCbs = $ibsCbsTot instanceof \DOMElement ? (float) $txt($ibsCbsTot, 'vCBS', '0') : 0.0;
+        $isTot = $dom->getElementsByTagName('ISTot')->item(0);
+        $vIs = $isTot instanceof \DOMElement ? (float) $txt($isTot, 'vIS', '0') : 0.0;
+
+        $emitente = $this->getEmitente();
+        $subdir = $modelo === '65' ? 'nfce' : 'nfe';
+        $this->saveXmlFile($chave, $xmlContent, $subdir);
+
+        $this->pdo->beginTransaction();
+        try {
+            $this->pdo->prepare(
+                'INSERT INTO notas_fiscais (
+                    venda_id, emitente_id, cliente_id, modelo, serie, numero, chave_acesso, cnf, dv,
+                    natureza_operacao, tipo_operacao, finalidade, indicador_presenca, forma_pagamento,
+                    ambiente, status, protocolo, cstat, xmotivo, data_emissao, data_autorizacao,
+                    valor_produtos, valor_desconto, valor_frete, valor_icms, valor_pis, valor_cofins,
+                    valor_ibs, valor_cbs, valor_is, valor_total, xml_autorizado
+                ) VALUES (NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+            )->execute([
+                $emitente['id'], $clienteId, $modelo, $serie, $numero, $chave, $cnf, $dv,
+                $natOp, $tpNF, $finNFe, $indPres, '99',
+                $tpAmb, $status, $protocolo, $cstat, $xmotivo, $dataEmissao,
+                $status === 'autorizada' ? $dataEmissao : null,
+                $vProd, $vDesc, $vFrete, $vIcms, $vPis, $vCofins,
+                $vIbs, $vCbs, $vIs, $vTotal, $xmlContent,
+            ]);
+            $nfId = (int) $this->pdo->lastInsertId();
+
+            $stmtIt = $this->pdo->prepare(
+                'INSERT INTO nota_fiscal_itens (
+                    nota_fiscal_id, produto_id, n_item, codigo, ean, descricao, ncm, cest, cfop,
+                    unidade, quantidade, valor_unitario, valor_total, valor_desconto, origem,
+                    csosn_cst, base_icms, aliq_icms, valor_icms, cst_pis, aliq_pis, valor_pis,
+                    cst_cofins, aliq_cofins, valor_cofins, valor_ibs, valor_cbs, valor_is
+                ) VALUES (?,NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+            );
+
+            $dets = $dom->getElementsByTagName('det');
+            $countItens = 0;
+            foreach ($dets as $det) {
+                if (!$det instanceof \DOMElement) continue;
+                $prod = $det->getElementsByTagName('prod')->item(0);
+                if (!$prod instanceof \DOMElement) continue;
+                $countItens++;
+                $nItem = (int) ($det->getAttribute('nItem') ?: $countItens);
+                $stmtIt->execute([
+                    $nfId, $nItem,
+                    $txt($prod, 'cProd', 'ITEM-' . $nItem),
+                    $txt($prod, 'cEAN', 'SEM GTIN') ?: 'SEM GTIN',
+                    $txt($prod, 'xProd', 'PRODUTO IMPORTADO'),
+                    Validator::onlyDigits($txt($prod, 'NCM', '00000000')),
+                    Validator::onlyDigits($txt($prod, 'CEST')) ?: null,
+                    Validator::onlyDigits($txt($prod, 'CFOP', '5102')),
+                    $txt($prod, 'uCom', 'UN'),
+                    (float) $txt($prod, 'qCom', '1'),
+                    (float) $txt($prod, 'vUnCom', '0'),
+                    (float) $txt($prod, 'vProd', '0'),
+                    (float) $txt($prod, 'vDesc', '0'),
+                    (int) $txt($det, 'orig', '0'),
+                    $txt($det, 'CSOSN') ?: $txt($det, 'CST', '00'),
+                    (float) $txt($det, 'vBC', '0'),
+                    (float) $txt($det, 'pICMS', '0'),
+                    (float) $txt($det, 'vICMS', '0'),
+                    '07', 0.0, (float) $txt($det, 'vPIS', '0'),
+                    '07', 0.0, (float) $txt($det, 'vCOFINS', '0'),
+                    (float) $txt($det, 'vIBSUF', '0') + (float) $txt($det, 'vIBSMun', '0'),
+                    (float) $txt($det, 'vCBS', '0'),
+                    (float) $txt($det, 'vIS', '0'),
+                ]);
+            }
+
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+
+        return [
+            'id' => $nfId,
+            'chave' => $chave,
+            'numero' => $numero,
+            'serie' => $serie,
+            'modelo' => $modelo,
+            'itens' => $countItens,
+            'valor_total' => $vTotal,
+        ];
+    }
+
     private function saveXmlFile(string $name, string $content, string $subdir = 'nfe'): void
     {
         $dir = $this->config['paths']['xml'] . DIRECTORY_SEPARATOR . $subdir;

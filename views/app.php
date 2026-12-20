@@ -150,6 +150,13 @@
                     </form>
                     <div id="resultado-chave" class="hidden mt-4 p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs"></div>
                 </div>
+                <div class="bg-white rounded-xl border border-slate-200 p-5">
+                    <h3 class="font-semibold text-sm mb-2">Importar XML de NF-e / NFC-e (puxa todos os dados e itens automaticamente)</h3>
+                    <form id="form-importar-xml" class="flex flex-wrap items-center gap-3 text-sm">
+                        <input type="file" name="xml_file" accept=".xml" required class="text-xs">
+                        <button type="submit" class="px-4 py-1.5 rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700 cursor-pointer">Importar XML</button>
+                    </form>
+                </div>
                 <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
                     <div class="px-5 py-3.5 border-b border-slate-200 font-semibold text-sm">Notas Fiscais Emitidas (NF-e 55 / NFC-e 65)</div>
                     <div class="overflow-x-auto">
