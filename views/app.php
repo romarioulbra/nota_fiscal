@@ -6,40 +6,44 @@
     <title>Comercial & NF-e Tocantins (SEFAZ-TO)</title>
     <link rel="stylesheet" href="public/css/app.css?v=<?= (int) @filemtime(__DIR__ . '/../public/css/app.css') ?>">
 </head>
-<body class="bg-slate-100/80 text-slate-900 min-h-screen flex antialiased">
+<body class="nf-app-bg text-slate-900 min-h-screen flex antialiased">
 
     <!-- Login Overlay -->
-    <div id="login-overlay" class="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 p-7 space-y-5">
-            <div class="flex items-center gap-3">
-                <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center font-extrabold text-white shadow-md">TO</div>
+    <div id="login-overlay" class="nf-login-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div class="nf-login-card w-full max-w-md rounded-2xl p-8 space-y-6">
+            <div class="flex items-center gap-3.5">
+                <div class="nf-brand-mark w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center font-extrabold text-white text-base">TO</div>
                 <div>
-                    <h2 class="text-lg font-bold text-slate-900 leading-tight">Comercial &amp; NF-e Tocantins</h2>
-                    <p class="text-xs text-slate-500">Acesso isolado por empresa (SEFAZ-TO / SVRS)</p>
+                    <h2 class="text-xl font-bold text-slate-900 leading-tight tracking-tight">Comercial &amp; NF-e</h2>
+                    <p class="text-xs text-slate-500 font-medium">Acesso seguro e isolado por empresa • SEFAZ-TO</p>
                 </div>
             </div>
-            <div id="login-error" class="hidden px-3.5 py-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium"></div>
+            <div id="login-error" class="hidden px-3.5 py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium"></div>
             <form id="form-login" method="post" onsubmit="return false;" class="space-y-4">
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">E-mail</label>
-                    <input type="email" name="email" required autocomplete="username" placeholder="admin@local" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">E-mail corporativo</label>
+                    <input type="email" name="email" required autocomplete="username" placeholder="admin@local" class="nf-input w-full rounded-xl border border-slate-300 bg-slate-50/70 px-3.5 py-2.5 text-sm">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Senha</label>
-                    <input type="password" name="senha" required autocomplete="current-password" placeholder="••••••" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Senha de acesso</label>
+                    <input type="password" name="senha" required autocomplete="current-password" placeholder="••••••" class="nf-input w-full rounded-xl border border-slate-300 bg-slate-50/70 px-3.5 py-2.5 text-sm">
                 </div>
-                <button type="submit" id="btn-login-submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 cursor-pointer transition shadow-sm">
+                <button type="submit" id="btn-login-submit" class="nf-btn-indigo w-full py-2.5 rounded-xl text-white text-sm font-semibold cursor-pointer">
                     Entrar no Sistema
                 </button>
             </form>
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                <span><span class="nf-pulse-dot text-emerald-500"></span>SVRS 4.00 • cUF 17</span>
+                <span>Multi-empresa • AES-256</span>
+            </div>
         </div>
     </div>
 
     <!-- Sidebar -->
-    <aside class="w-64 bg-slate-950 text-slate-100 flex flex-col shrink-0 shadow-xl">
+    <aside class="nf-sidebar w-64 text-slate-100 flex flex-col shrink-0 shadow-2xl">
         <div class="p-5 border-b border-slate-800/80">
             <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center font-extrabold text-white shadow-md">TO</div>
+                <div class="nf-brand-mark w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center font-extrabold text-white">TO</div>
                 <div>
                     <h1 class="font-bold text-sm tracking-tight leading-tight">Comercial &amp; NF-e</h1>
                     <p class="text-[11px] text-indigo-300 font-medium">SEFAZ-TO / SVRS 4.00</p>
@@ -76,11 +80,14 @@
                 <span>Logs SEFAZ-TO</span>
             </button>
         </nav>
-        <div class="p-4 border-t border-slate-800/80 bg-slate-900/60 text-[11px] text-slate-400 space-y-2">
-            <div id="sidebar-user-box" class="hidden pb-2 border-b border-slate-800 flex items-center justify-between gap-2">
-                <div class="min-w-0">
-                    <div id="sidebar-user-name" class="text-xs font-semibold text-slate-100 truncate"></div>
-                    <div id="sidebar-user-email" class="text-[10px] text-slate-400 truncate"></div>
+        <div class="p-4 border-t border-slate-800/80 bg-slate-900/50 text-[11px] text-slate-400 space-y-2.5">
+            <div id="sidebar-user-box" class="hidden pb-2.5 border-b border-slate-800/80 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div id="sidebar-user-avatar" class="nf-avatar">A</div>
+                    <div class="min-w-0">
+                        <div id="sidebar-user-name" class="text-xs font-semibold text-slate-100 truncate"></div>
+                        <div id="sidebar-user-email" class="text-[10px] text-slate-400 truncate"></div>
+                    </div>
                 </div>
                 <button id="btn-logout" type="button" class="shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-red-600 text-slate-200 text-[10px] font-semibold cursor-pointer transition">Sair</button>
             </div>
@@ -93,15 +100,15 @@
 
     <!-- Main -->
     <div class="flex-1 flex flex-col min-w-0">
-        <header class="bg-white/95 backdrop-blur border-b border-slate-200 px-6 py-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+        <header class="nf-header px-6 py-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
             <div>
                 <h2 id="page-title" class="text-xl font-bold tracking-tight text-slate-900">Dashboard</h2>
                 <p id="emitente-subtitle" class="text-xs text-slate-500 mt-0.5">Carregando...</p>
             </div>
             <div class="flex items-center gap-2.5">
-                <span id="badge-ambiente" class="px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">Homologação</span>
-                <span id="badge-modo" class="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200">Simulador Local</span>
-                <button id="btn-status-sefaz" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 cursor-pointer transition shadow-sm">
+                <span id="badge-ambiente" class="px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200"><span class="nf-pulse-dot text-amber-500"></span>Homologação</span>
+                <span id="badge-modo" class="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200"><span class="nf-pulse-dot text-indigo-500"></span>Simulador Local</span>
+                <button id="btn-status-sefaz" class="nf-btn-primary px-4 py-2 rounded-xl text-white text-xs font-semibold cursor-pointer">
                     Testar Status SEFAZ-TO
                 </button>
             </div>
@@ -114,14 +121,55 @@
             <!-- TAB: DASHBOARD -->
             <section id="tab-dashboard" class="tab-panel space-y-6">
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4" id="dashboard-stats"></div>
-                <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                    <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+
+                <!-- Ações Rápidas -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <button type="button" onclick="switchTab('vendas')" class="nf-quick-card">
+                        <div class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold text-slate-800 truncate">Nova Venda</div>
+                            <div class="text-[11px] text-slate-500 truncate">Pedido &amp; emissão</div>
+                        </div>
+                    </button>
+                    <button type="button" onclick="switchTab('notas')" class="nf-quick-card">
+                        <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold text-slate-800 truncate">Notas &amp; Importação</div>
+                            <div class="text-[11px] text-slate-500 truncate">XML, PDF &amp; consulta</div>
+                        </div>
+                    </button>
+                    <button type="button" onclick="switchTab('produtos')" class="nf-quick-card">
+                        <div class="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10"/></svg>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold text-slate-800 truncate">Produtos &amp; NCM</div>
+                            <div class="text-[11px] text-slate-500 truncate">Catálogo fiscal</div>
+                        </div>
+                    </button>
+                    <button type="button" onclick="switchTab('config')" class="nf-quick-card">
+                        <div class="w-9 h-9 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold text-slate-800 truncate">Certificado A1</div>
+                            <div class="text-[11px] text-slate-500 truncate">SEFAZ-TO &amp; emitente</div>
+                        </div>
+                    </button>
+                </div>
+
+                <div class="nf-surface overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
                         <h3 class="font-semibold text-sm text-slate-800">Últimas Notas Fiscais</h3>
-                        <button onclick="switchTab('notas')" class="text-xs text-indigo-600 hover:underline font-medium cursor-pointer">Ver todas &rarr;</button>
+                        <button onclick="switchTab('notas')" class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold cursor-pointer transition">Ver todas &rarr;</button>
                     </div>
                     <div class="overflow-x-auto">
-                        <table class="w-full text-sm text-left">
-                            <thead class="bg-slate-50 text-xs text-slate-500 uppercase">
+                        <table class="nf-table w-full text-sm text-left">
+                            <thead class="bg-slate-50/80 text-xs text-slate-500 uppercase tracking-wider">
                                 <tr>
                                     <th class="px-4 py-2.5">Modelo / Nº</th>
                                     <th class="px-4 py-2.5">Cliente</th>

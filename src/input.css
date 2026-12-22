@@ -50,3 +50,252 @@
 .tip-amber { --tip-bg: #d97706; }
 .tip-red { --tip-bg: #dc2626; }
 
+/* === Visual Polish & Dynamic Theme Layer === */
+@keyframes loginFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(18px, -14px) scale(1.06); }
+}
+@keyframes statCardIn {
+    from { opacity: 0; transform: translateY(14px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes pulseDot {
+    0%, 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 0 0 currentColor; }
+    50% { opacity: 0.78; transform: scale(1.12); box-shadow: 0 0 0 4px transparent; }
+}
+@keyframes modalPopIn {
+    from { opacity: 0; transform: translateY(16px) scale(0.96); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes spinFast {
+    to { transform: rotate(360deg); }
+}
+
+body.nf-app-bg {
+    background:
+        radial-gradient(900px 420px at 88% -8%, rgba(99, 102, 241, 0.11), transparent 60%),
+        radial-gradient(700px 360px at 18% 104%, rgba(139, 92, 246, 0.08), transparent 62%),
+        #f1f5f9;
+}
+
+.nf-sidebar {
+    background: linear-gradient(180deg, #0b1120 0%, #0f172a 55%, #111827 100%);
+    border-right: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.nf-brand-mark {
+    box-shadow: 0 8px 22px -6px rgba(99, 102, 241, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.nav-btn {
+    position: relative;
+    transition: transform 0.18s ease, background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+.nav-btn:hover {
+    transform: translateX(3px);
+}
+.nav-btn.bg-indigo-600 {
+    background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%) !important;
+    box-shadow: 0 8px 20px -8px rgba(79, 70, 229, 0.75);
+}
+.nav-btn.bg-indigo-600::before {
+    content: "";
+    position: absolute;
+    left: -12px;
+    top: 22%;
+    bottom: 22%;
+    width: 3px;
+    border-radius: 999px;
+    background: #818cf8;
+    box-shadow: 0 0 10px rgba(129, 140, 248, 0.9);
+}
+
+.nf-header {
+    background: rgba(255, 255, 255, 0.84);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+}
+
+.nf-pulse-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: currentColor;
+    margin-right: 6px;
+    vertical-align: middle;
+    animation: pulseDot 2s ease-in-out infinite;
+}
+
+.nf-btn-primary {
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    box-shadow: 0 6px 16px -6px rgba(15, 23, 42, 0.45);
+    transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+.nf-btn-primary:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 22px -8px rgba(15, 23, 42, 0.55);
+    filter: brightness(1.08);
+}
+.nf-btn-primary:active {
+    transform: translateY(0) scale(0.98);
+}
+
+.nf-btn-indigo {
+    background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+    box-shadow: 0 10px 22px -10px rgba(79, 70, 229, 0.7);
+    transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+}
+.nf-btn-indigo:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 14px 26px -10px rgba(79, 70, 229, 0.8);
+    filter: brightness(1.06);
+}
+.nf-btn-indigo:active {
+    transform: translateY(0) scale(0.98);
+}
+
+.nf-stat-card {
+    animation: statCardIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+    font-variant-numeric: tabular-nums;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.nf-stat-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 28px -12px rgba(15, 23, 42, 0.16);
+}
+.nf-stat-card:nth-child(1) { animation-delay: 0.03s; }
+.nf-stat-card:nth-child(2) { animation-delay: 0.08s; }
+.nf-stat-card:nth-child(3) { animation-delay: 0.13s; }
+.nf-stat-card:nth-child(4) { animation-delay: 0.18s; }
+.nf-stat-card:nth-child(5) { animation-delay: 0.23s; }
+
+.nf-quick-card {
+    background: #ffffff;
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    border-radius: 16px;
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    text-align: left;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.nf-quick-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(99, 102, 241, 0.45);
+    box-shadow: 0 12px 24px -12px rgba(79, 70, 229, 0.22);
+}
+.nf-quick-card:active {
+    transform: translateY(0) scale(0.99);
+}
+
+.nf-surface {
+    background: rgba(255, 255, 255, 0.96);
+    border: 1px solid rgba(226, 232, 240, 0.9);
+    border-radius: 18px;
+    box-shadow: 0 10px 30px -18px rgba(15, 23, 42, 0.18);
+}
+
+.nf-table tbody tr {
+    transition: background-color 0.14s ease, box-shadow 0.14s ease;
+}
+.nf-table tbody tr:hover {
+    background-color: #f8faff;
+    box-shadow: inset 3px 0 0 #6366f1;
+}
+
+.nf-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 12px;
+    color: #fff;
+    background: linear-gradient(135deg, #4f46e5 0%, #8b5cf6 100%);
+    box-shadow: 0 4px 12px -4px rgba(99, 102, 241, 0.7);
+    flex-shrink: 0;
+}
+
+/* Login Overlay Aurora */
+.nf-login-backdrop {
+    background:
+        radial-gradient(640px 420px at 18% 20%, rgba(99, 102, 241, 0.34), transparent 65%),
+        radial-gradient(560px 380px at 84% 78%, rgba(139, 92, 246, 0.30), transparent 65%),
+        linear-gradient(135deg, #020617 0%, #0f172a 55%, #1e1b4b 100%);
+    overflow: hidden;
+}
+.nf-login-backdrop::before {
+    content: "";
+    position: absolute;
+    width: 460px;
+    height: 460px;
+    top: -120px;
+    right: -100px;
+    border-radius: 999px;
+    background: radial-gradient(circle, rgba(99, 102, 241, 0.28) 0%, transparent 70%);
+    animation: loginFloat 9s ease-in-out infinite;
+    pointer-events: none;
+}
+.nf-login-backdrop::after {
+    content: "";
+    position: absolute;
+    width: 380px;
+    height: 380px;
+    bottom: -110px;
+    left: -90px;
+    border-radius: 999px;
+    background: radial-gradient(circle, rgba(16, 185, 129, 0.16) 0%, transparent 70%);
+    animation: loginFloat 12s ease-in-out infinite reverse;
+    pointer-events: none;
+}
+.nf-login-card {
+    position: relative;
+    z-index: 1;
+    animation: modalPopIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+    background: rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    box-shadow: 0 30px 70px -20px rgba(2, 6, 23, 0.65);
+}
+
+.nf-input {
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+.nf-input:focus {
+    outline: none;
+    border-color: #6366f1;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+    background-color: #ffffff;
+}
+
+.nf-spinner {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #ffffff;
+    border-radius: 999px;
+    animation: spinFast 0.65s linear infinite;
+    margin-right: 6px;
+    vertical-align: -2px;
+}
+
+/* Scrollbar sutil */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 0.65); }
+
+.tabular-nums { font-variant-numeric: tabular-nums; }
+
+

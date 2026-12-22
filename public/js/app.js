@@ -30,10 +30,30 @@ function hideLogin(user) {
     if (overlay) overlay.classList.add('hidden');
     if (errBox) errBox.classList.add('hidden');
     if (userBox && user) {
-        document.getElementById('sidebar-user-name').textContent = user.nome || 'Usuário';
+        const nome = user.nome || 'Usuário';
+        document.getElementById('sidebar-user-name').textContent = nome;
         document.getElementById('sidebar-user-email').textContent = `${user.email || ''} • #${user.emitente_id || ''}`;
+        const av = document.getElementById('sidebar-user-avatar');
+        if (av) {
+            av.textContent = nome.trim().charAt(0).toUpperCase() || 'U';
+        }
         userBox.classList.remove('hidden');
     }
+}
+
+function animateCount(el, target, isMoney = false, duration = 480) {
+    if (!el) return;
+    const end = Number(target || 0);
+    const startTime = performance.now();
+    const tick = (now) => {
+        const p = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - p, 3);
+        const val = end * eased;
+        el.textContent = isMoney ? fmtMoney(val) : Math.round(val).toLocaleString('pt-BR');
+        if (p < 1) requestAnimationFrame(tick);
+        else el.textContent = isMoney ? fmtMoney(end) : end.toLocaleString('pt-BR');
+    };
+    requestAnimationFrame(tick);
 }
 
 const fmtMoney = (v) =>
@@ -122,19 +142,19 @@ function updateHeader(em) {
         `${em.razao_social} • CNPJ ${em.cnpj} • ${em.municipio}/${em.uf}`;
     const bAmb = document.getElementById('badge-ambiente');
     if (Number(em.ambiente) === 1) {
-        bAmb.textContent = 'Produção';
-        bAmb.className = 'px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800';
+        bAmb.innerHTML = '<span class="nf-pulse-dot text-emerald-500"></span>Produção';
+        bAmb.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200';
     } else {
-        bAmb.textContent = 'Homologação';
-        bAmb.className = 'px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800';
+        bAmb.innerHTML = '<span class="nf-pulse-dot text-amber-500"></span>Homologação';
+        bAmb.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200';
     }
     const bModo = document.getElementById('badge-modo');
     if (Number(em.modo_simulacao) === 1) {
-        bModo.textContent = 'Simulador Local';
-        bModo.className = 'px-2.5 py-1 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800';
+        bModo.innerHTML = '<span class="nf-pulse-dot text-indigo-500"></span>Simulador Local';
+        bModo.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200';
     } else {
-        bModo.textContent = 'SEFAZ-TO Real (SVRS)';
-        bModo.className = 'px-2.5 py-1 rounded-full text-xs font-medium bg-sky-100 text-sky-800';
+        bModo.innerHTML = '<span class="nf-pulse-dot text-sky-500"></span>SEFAZ-TO Real (SVRS)';
+        bModo.className = 'px-3 py-1 rounded-full text-xs font-semibold bg-sky-100 text-sky-800 border border-sky-200';
     }
 }
 
@@ -143,55 +163,55 @@ async function loadDashboard() {
     updateHeader(data.emitente);
     const s = data.stats;
     document.getElementById('dashboard-stats').innerHTML = `
-        <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition">
+        <div class="nf-stat-card bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
             <div class="flex items-start justify-between">
                 <div>
                     <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Clientes Ativos</div>
-                    <div class="text-3xl font-extrabold mt-2 text-slate-800">${s.clientes}</div>
+                    <div class="text-3xl font-extrabold mt-2 text-slate-800 tabular-nums" data-stat="clientes">0</div>
                 </div>
                 <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m9-4a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
                 </div>
             </div>
         </div>
-        <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition">
+        <div class="nf-stat-card bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
             <div class="flex items-start justify-between">
                 <div>
                     <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Produtos</div>
-                    <div class="text-3xl font-extrabold mt-2 text-slate-800">${s.produtos}</div>
+                    <div class="text-3xl font-extrabold mt-2 text-slate-800 tabular-nums" data-stat="produtos">0</div>
                 </div>
                 <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10"/></svg>
                 </div>
             </div>
         </div>
-        <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition">
+        <div class="nf-stat-card bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
             <div class="flex items-start justify-between">
                 <div>
                     <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Vendas Abertas</div>
-                    <div class="text-3xl font-extrabold mt-2 text-amber-600">${s.vendas_abertas}</div>
+                    <div class="text-3xl font-extrabold mt-2 text-amber-600 tabular-nums" data-stat="vendas_abertas">0</div>
                 </div>
                 <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 </div>
             </div>
         </div>
-        <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition">
+        <div class="nf-stat-card bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
             <div class="flex items-start justify-between">
                 <div>
                     <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Notas Autorizadas</div>
-                    <div class="text-3xl font-extrabold mt-2 text-emerald-600">${s.notas_autorizadas}</div>
+                    <div class="text-3xl font-extrabold mt-2 text-emerald-600 tabular-nums" data-stat="notas_autorizadas">0</div>
                 </div>
                 <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 </div>
             </div>
         </div>
-        <div class="bg-gradient-to-br from-indigo-600 to-violet-600 rounded-2xl p-5 shadow-md hover:shadow-lg hover:-translate-y-0.5 transition text-white">
+        <div class="nf-stat-card nf-btn-indigo rounded-2xl p-5 text-white">
             <div class="flex items-start justify-between">
                 <div>
                     <div class="text-[11px] font-semibold text-indigo-100 uppercase tracking-wider">Total Faturado</div>
-                    <div class="text-2xl font-extrabold mt-2 tracking-tight">${fmtMoney(s.total_faturado)}</div>
+                    <div class="text-2xl font-extrabold mt-2 tracking-tight tabular-nums" data-stat="total_faturado">R$ 0,00</div>
                 </div>
                 <div class="w-10 h-10 rounded-xl bg-white/15 text-white flex items-center justify-center">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
@@ -199,6 +219,11 @@ async function loadDashboard() {
             </div>
         </div>
     `;
+    animateCount(document.querySelector('[data-stat="clientes"]'), s.clientes);
+    animateCount(document.querySelector('[data-stat="produtos"]'), s.produtos);
+    animateCount(document.querySelector('[data-stat="vendas_abertas"]'), s.vendas_abertas);
+    animateCount(document.querySelector('[data-stat="notas_autorizadas"]'), s.notas_autorizadas);
+    animateCount(document.querySelector('[data-stat="total_faturado"]'), s.total_faturado, true);
     const body = document.getElementById('dashboard-notas-body');
     body.innerHTML = data.ultimas_notas.length
         ? data.ultimas_notas.map((n) => `
@@ -470,13 +495,20 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.addEventListener('click', () => switchTab(btn.dataset.tab))
     );
 
-    document.getElementById('btn-status-sefaz').addEventListener('click', async () => {
+    document.getElementById('btn-status-sefaz').addEventListener('click', async (e) => {
+        const btn = e.currentTarget;
+        const original = btn.innerHTML;
         try {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="nf-spinner"></span>Consultando...';
             toast('Consultando status SEFAZ-TO (cUF 17 / SVRS)...', 'warn');
             const res = await api('sefaz_status', { modelo: '55' });
             toast(`SEFAZ-TO cStat ${res.data.cstat}: ${res.data.xmotivo}`);
-        } catch (e) {
-            toast(e.message, 'error');
+        } catch (err) {
+            toast(err.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = original;
         }
     });
 
