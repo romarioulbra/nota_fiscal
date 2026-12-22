@@ -107,11 +107,61 @@ async function loadDashboard() {
     updateHeader(data.emitente);
     const s = data.stats;
     document.getElementById('dashboard-stats').innerHTML = `
-        <div class="bg-white rounded-xl border border-slate-200 border-t-4 border-t-slate-600 p-4 shadow-sm"><div class="text-xs font-medium text-slate-500 uppercase tracking-wide">Clientes Ativos</div><div class="text-2xl font-extrabold mt-1 text-slate-800">${s.clientes}</div></div>
-        <div class="bg-white rounded-xl border border-slate-200 border-t-4 border-t-sky-500 p-4 shadow-sm"><div class="text-xs font-medium text-slate-500 uppercase tracking-wide">Produtos</div><div class="text-2xl font-extrabold mt-1 text-slate-800">${s.produtos}</div></div>
-        <div class="bg-white rounded-xl border border-slate-200 border-t-4 border-t-amber-500 p-4 shadow-sm"><div class="text-xs font-medium text-slate-500 uppercase tracking-wide">Vendas Abertas</div><div class="text-2xl font-extrabold mt-1 text-amber-600">${s.vendas_abertas}</div></div>
-        <div class="bg-white rounded-xl border border-slate-200 border-t-4 border-t-emerald-500 p-4 shadow-sm"><div class="text-xs font-medium text-slate-500 uppercase tracking-wide">Notas Autorizadas</div><div class="text-2xl font-extrabold mt-1 text-emerald-600">${s.notas_autorizadas}</div></div>
-        <div class="bg-white rounded-xl border border-slate-200 border-t-4 border-t-indigo-600 p-4 shadow-sm"><div class="text-xs font-medium text-slate-500 uppercase tracking-wide">Total Faturado</div><div class="text-xl font-extrabold mt-1 text-indigo-700">${fmtMoney(s.total_faturado)}</div></div>
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition">
+            <div class="flex items-start justify-between">
+                <div>
+                    <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Clientes Ativos</div>
+                    <div class="text-3xl font-extrabold mt-2 text-slate-800">${s.clientes}</div>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m9-4a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+                </div>
+            </div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition">
+            <div class="flex items-start justify-between">
+                <div>
+                    <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Produtos</div>
+                    <div class="text-3xl font-extrabold mt-2 text-slate-800">${s.produtos}</div>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10"/></svg>
+                </div>
+            </div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition">
+            <div class="flex items-start justify-between">
+                <div>
+                    <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Vendas Abertas</div>
+                    <div class="text-3xl font-extrabold mt-2 text-amber-600">${s.vendas_abertas}</div>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </div>
+            </div>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition">
+            <div class="flex items-start justify-between">
+                <div>
+                    <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Notas Autorizadas</div>
+                    <div class="text-3xl font-extrabold mt-2 text-emerald-600">${s.notas_autorizadas}</div>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </div>
+            </div>
+        </div>
+        <div class="bg-gradient-to-br from-indigo-600 to-violet-600 rounded-2xl p-5 shadow-md hover:shadow-lg hover:-translate-y-0.5 transition text-white">
+            <div class="flex items-start justify-between">
+                <div>
+                    <div class="text-[11px] font-semibold text-indigo-100 uppercase tracking-wider">Total Faturado</div>
+                    <div class="text-2xl font-extrabold mt-2 tracking-tight">${fmtMoney(s.total_faturado)}</div>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-white/15 text-white flex items-center justify-center">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </div>
+            </div>
+        </div>
     `;
     const body = document.getElementById('dashboard-notas-body');
     body.innerHTML = data.ultimas_notas.length

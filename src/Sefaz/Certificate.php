@@ -40,7 +40,66 @@ class Certificate
 
         // Fallback para OpenSSL 3.x com certificados ICP-Brasil antigos (RC2-40-CBC / 3DES)
         $opensslErr = openssl_error_string() ?: 'Senha inválida ou algoritmo legado.';
+        $legacy = self::tryReadLegacyPfx($pfxPath, $password);
+        if ($legacy !== null) {
+            return new self($legacy['pkey'], $legacy['cert']);
+        }
         throw new RuntimeException('Falha ao abrir certificado PFX: ' . $opensslErr);
+    }
+
+    /**
+     * Tenta converter/ler um PFX legado (RC2-40-CBC / 3DES) usando o binário openssl com flag -legacy.
+     */
+    private static function tryReadLegacyPfx(string $pfxPath, string $password): ?array
+    {
+        $opensslBin = null;
+        foreach (['C:/xampp/apache/bin/openssl.exe', 'C:/xampp/php/openssl.exe', 'openssl'] as $candidate) {
+            if ($candidate === 'openssl' || is_file($candidate)) {
+                $opensslBin = $candidate;
+                break;
+            }
+        }
+        if ($opensslBin === null || !function_exists('proc_open')) {
+            return null;
+        }
+
+        $cmd = escapeshellarg($opensslBin)
+            . ' pkcs12 -legacy -in ' . escapeshellarg($pfxPath)
+            . ' -nodes -passin stdin';
+
+        $descriptors = [
+            0 => ['pipe', 'r'],
+            1 => ['pipe', 'w'],
+            2 => ['pipe', 'w'],
+        ];
+        $proc = @proc_open($cmd, $descriptors, $pipes);
+        if (!is_resource($proc)) {
+            return null;
+        }
+
+        fwrite($pipes[0], $password . "\n");
+        fclose($pipes[0]);
+        $stdout = stream_get_contents($pipes[1]) ?: '';
+        fclose($pipes[1]);
+        stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        $exitCode = proc_close($proc);
+
+        if ($exitCode !== 0 || $stdout === '') {
+            return null;
+        }
+
+        if (
+            preg_match('/-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----/s', $stdout, $certMatch) &&
+            preg_match('/-----BEGIN (?:RSA )?PRIVATE KEY-----.*?-----END (?:RSA )?PRIVATE KEY-----/s', $stdout, $keyMatch)
+        ) {
+            return [
+                'cert' => $certMatch[0],
+                'pkey' => $keyMatch[0],
+            ];
+        }
+
+        return null;
     }
 
     /**
@@ -74,12 +133,14 @@ class Certificate
             throw new RuntimeException('Falha ao gerar chave RSA temporária para simulação.');
         }
 
+        $orgName = substr($razaoSocial, 0, 64);
+        $commonName = substr($razaoSocial . ' (SIM)', 0, 64);
         $dn = [
             'countryName' => 'BR',
             'stateOrProvinceName' => 'TO',
             'localityName' => 'Palmas',
-            'organizationName' => $razaoSocial,
-            'commonName' => $razaoSocial . ' (SIMULACAO LOCAL)',
+            'organizationName' => $orgName,
+            'commonName' => $commonName,
         ];
         $csrOpts = ['digest_alg' => 'sha256'];
         if ($opensslConfig !== null) {
@@ -134,6 +195,68 @@ class Certificate
     {
         $validTo = (int) ($this->certInfo['validTo_time_t'] ?? 0);
         return $validTo > 0 && $validTo < time();
+    }
+
+    public function daysUntilExpiration(): ?int
+    {
+        if (!isset($this->certInfo['validTo_time_t'])) {
+            return null;
+        }
+        $diff = (int) $this->certInfo['validTo_time_t'] - time();
+        return (int) floor($diff / 86400);
+    }
+
+    /**
+     * Extrai o CNPJ (14 dígitos) do Subject CN ou serialNumber (padrão ICP-Brasil).
+     */
+    public function extractCnpj(): ?string
+    {
+        $cn = $this->getSubjectCn();
+        if (preg_match('/\b(\d{14})\b/', $cn, $m)) {
+            return $m[1];
+        }
+        $serial = (string) ($this->certInfo['subject']['serialNumber'] ?? '');
+        if (preg_match('/(\d{14})/', $serial, $m)) {
+            return $m[1];
+        }
+        return null;
+    }
+
+    /**
+     * Valida se o certificado está vigente e compatível com o CNPJ do emitente.
+     *
+     * @return array{ok: bool, expired: bool, days_remaining: ?int, cnpj: ?string, cnpj_match: ?bool, warnings: string[]}
+     */
+    public function getHealthStatus(?string $expectedCnpj = null): array
+    {
+        $expired = $this->isExpired();
+        $daysRemaining = $this->daysUntilExpiration();
+        $certCnpj = $this->extractCnpj();
+        $cnpjMatch = null;
+        $warnings = [];
+
+        if ($expired) {
+            $warnings[] = 'Certificado digital vencido em ' . ($this->getValidTo() ?? 'data desconhecida') . '.';
+        } elseif ($daysRemaining !== null && $daysRemaining <= 30) {
+            $warnings[] = "Certificado digital vence em {$daysRemaining} dia(s).";
+        }
+
+        if ($expectedCnpj !== null && $expectedCnpj !== '' && $certCnpj !== null) {
+            $cleanExpected = preg_replace('/\D+/', '', $expectedCnpj) ?? '';
+            $cnpjMatch = $cleanExpected === $certCnpj;
+            if (!$cnpjMatch) {
+                $warnings[] = "CNPJ do certificado ({$certCnpj}) diverge do emitente ({$cleanExpected}).";
+            }
+        }
+
+        return [
+            'ok' => !$expired && ($cnpjMatch !== false),
+            'expired' => $expired,
+            'days_remaining' => $daysRemaining,
+            'cnpj' => $certCnpj,
+            'cnpj_match' => $cnpjMatch,
+            'warnings' => $warnings,
+        ];
     }
 
     /**
