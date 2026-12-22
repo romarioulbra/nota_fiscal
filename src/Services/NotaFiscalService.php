@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace NotaFiscal\Services;
 
+use NotaFiscal\Core\Crypto;
 use NotaFiscal\Core\Validator;
 use NotaFiscal\Sefaz\Certificate;
 use NotaFiscal\Sefaz\NfeBuilder;
@@ -16,6 +17,7 @@ use RuntimeException;
 class NotaFiscalService
 {
     private const NFE_NS = 'http://www.portalfiscal.inf.br/nfe';
+    private ?int $emitenteId = null;
 
     public function __construct(
         private PDO $pdo,
@@ -24,9 +26,25 @@ class NotaFiscalService
     ) {
     }
 
+    public function setEmitenteId(int $emitenteId): void
+    {
+        $this->emitenteId = $emitenteId;
+    }
+
+    public function getEmitenteId(): ?int
+    {
+        return $this->emitenteId;
+    }
+
     public function getEmitente(): array
     {
-        $row = $this->pdo->query('SELECT * FROM emitentes ORDER BY id ASC LIMIT 1')->fetch();
+        if ($this->emitenteId !== null) {
+            $stmt = $this->pdo->prepare('SELECT * FROM emitentes WHERE id = ? LIMIT 1');
+            $stmt->execute([$this->emitenteId]);
+            $row = $stmt->fetch();
+        } else {
+            $row = $this->pdo->query('SELECT * FROM emitentes ORDER BY id ASC LIMIT 1')->fetch();
+        }
         if (!$row) {
             throw new RuntimeException('Nenhum emitente configurado no banco de dados.');
         }
@@ -43,7 +61,8 @@ class NotaFiscalService
             return null;
         }
         $path = $this->config['paths']['certs'] . DIRECTORY_SEPARATOR . basename($file);
-        return Certificate::fromPfxFile($path, (string) ($emitente['certificado_senha'] ?? ''));
+        $senha = Crypto::decrypt(isset($emitente['certificado_senha']) ? (string) $emitente['certificado_senha'] : null);
+        return Certificate::fromPfxFile($path, $senha);
     }
 
     public function statusServico(string $modelo = '55'): array
@@ -59,8 +78,10 @@ class NotaFiscalService
 
     public function emitirDaVenda(int $vendaId, string $modelo = '55', ?string $natOp = null, ?string $infCpl = null): array
     {
-        $stmtVenda = $this->pdo->prepare('SELECT * FROM vendas WHERE id = ?');
-        $stmtVenda->execute([$vendaId]);
+        $emitente = $this->getEmitente();
+        $eid = (int) $emitente['id'];
+        $stmtVenda = $this->pdo->prepare('SELECT * FROM vendas WHERE id = ? AND emitente_id = ?');
+        $stmtVenda->execute([$vendaId, $eid]);
         $venda = $stmtVenda->fetch();
         if (!$venda) {
             throw new RuntimeException('Venda não encontrada.');
@@ -81,11 +102,10 @@ class NotaFiscalService
             throw new RuntimeException('A venda não possui itens.');
         }
 
-        $emitente = $this->getEmitente();
         $cliente = null;
         if (!empty($venda['cliente_id'])) {
-            $stmtCli = $this->pdo->prepare('SELECT * FROM clientes WHERE id = ?');
-            $stmtCli->execute([$venda['cliente_id']]);
+            $stmtCli = $this->pdo->prepare('SELECT * FROM clientes WHERE id = ? AND emitente_id = ?');
+            $stmtCli->execute([$venda['cliente_id'], $eid]);
             $cliente = $stmtCli->fetch() ?: null;
         }
         if ($modelo === '55' && $cliente === null) {
@@ -474,8 +494,10 @@ class NotaFiscalService
 
     private function prepararDadosDaVenda(int $vendaId, string $modelo, ?string $natOp, ?string $infCpl): array
     {
-        $stmtVenda = $this->pdo->prepare('SELECT * FROM vendas WHERE id = ?');
-        $stmtVenda->execute([$vendaId]);
+        $emitente = $this->getEmitente();
+        $eid = (int) $emitente['id'];
+        $stmtVenda = $this->pdo->prepare('SELECT * FROM vendas WHERE id = ? AND emitente_id = ?');
+        $stmtVenda->execute([$vendaId, $eid]);
         $venda = $stmtVenda->fetch();
         if (!$venda) {
             throw new RuntimeException('Venda não encontrada.');
@@ -496,11 +518,10 @@ class NotaFiscalService
             throw new RuntimeException('A venda não possui itens.');
         }
 
-        $emitente = $this->getEmitente();
         $cliente = null;
         if (!empty($venda['cliente_id'])) {
-            $stmtCli = $this->pdo->prepare('SELECT * FROM clientes WHERE id = ?');
-            $stmtCli->execute([$venda['cliente_id']]);
+            $stmtCli = $this->pdo->prepare('SELECT * FROM clientes WHERE id = ? AND emitente_id = ?');
+            $stmtCli->execute([$venda['cliente_id'], $eid]);
             $cliente = $stmtCli->fetch() ?: null;
         }
         if ($modelo === '55' && $cliente === null) {
@@ -787,8 +808,13 @@ class NotaFiscalService
 
     public function getNotaById(int $nfId): array
     {
-        $stmt = $this->pdo->prepare('SELECT * FROM notas_fiscais WHERE id = ?');
-        $stmt->execute([$nfId]);
+        if ($this->emitenteId !== null) {
+            $stmt = $this->pdo->prepare('SELECT * FROM notas_fiscais WHERE id = ? AND emitente_id = ?');
+            $stmt->execute([$nfId, $this->emitenteId]);
+        } else {
+            $stmt = $this->pdo->prepare('SELECT * FROM notas_fiscais WHERE id = ?');
+            $stmt->execute([$nfId]);
+        }
         $row = $stmt->fetch();
         if (!$row) {
             throw new RuntimeException('Nota fiscal não encontrada.');
@@ -829,9 +855,9 @@ class NotaFiscalService
         $sefaz = $client->consultarProtocolo($emitente, $modelo === '65' ? '65' : '55', $chave, $cert);
         $this->log(null, 'NFeConsultaProtocolo4', (int) $emitente['ambiente'], $sefaz);
 
-        // Busca nota completa no banco local, se já existir
-        $stmtLocal = $this->pdo->prepare('SELECT * FROM notas_fiscais WHERE chave_acesso = ? LIMIT 1');
-        $stmtLocal->execute([$chave]);
+        // Busca nota completa no banco local, se já existir para este emitente
+        $stmtLocal = $this->pdo->prepare('SELECT * FROM notas_fiscais WHERE chave_acesso = ? AND emitente_id = ? LIMIT 1');
+        $stmtLocal->execute([$chave, (int) $emitente['id']]);
         $notaLocal = $stmtLocal->fetch() ?: null;
 
         $detalhes = null;
@@ -931,23 +957,26 @@ class NotaFiscalService
         $xmotivo = $protEl instanceof \DOMElement ? ($txt($protEl, 'xMotivo') ?: 'Importada via XML') : 'Importada via XML';
         $status = $cstat === '101' ? 'cancelada' : ($cstat === '100' ? 'autorizada' : 'enviada');
 
-        // Destinatário (cadastra se não existir)
+        // Destinatário (cadastra se não existir para este emitente)
+        $emitenteImport = $this->getEmitente();
+        $eidImport = (int) $emitenteImport['id'];
         $clienteId = null;
         $destEl = $dom->getElementsByTagName('dest')->item(0);
         if ($destEl instanceof \DOMElement) {
             $docDest = Validator::onlyDigits($txt($destEl, 'CNPJ') ?: $txt($destEl, 'CPF'));
             if (in_array(strlen($docDest), [11, 14], true)) {
-                $stC = $this->pdo->prepare('SELECT id FROM clientes WHERE cpf_cnpj = ? LIMIT 1');
-                $stC->execute([$docDest]);
+                $stC = $this->pdo->prepare('SELECT id FROM clientes WHERE cpf_cnpj = ? AND emitente_id = ? LIMIT 1');
+                $stC->execute([$docDest, $eidImport]);
                 $existingId = $stC->fetchColumn();
                 if ($existingId) {
                     $clienteId = (int) $existingId;
                 } else {
                     $ed = $destEl->getElementsByTagName('enderDest')->item(0);
                     $this->pdo->prepare(
-                        'INSERT INTO clientes (tipo_pessoa, cpf_cnpj, nome_razao, ie, ind_ie_dest, email, cep, logradouro, numero, bairro, codigo_municipio_ibge, municipio, uf)
-                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'
+                        'INSERT INTO clientes (emitente_id, tipo_pessoa, cpf_cnpj, nome_razao, ie, ind_ie_dest, email, cep, logradouro, numero, bairro, codigo_municipio_ibge, municipio, uf)
+                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
                     )->execute([
+                        $eidImport,
                         strlen($docDest) === 14 ? 'J' : 'F',
                         $docDest,
                         $txt($destEl, 'xNome', 'CLIENTE XML'),
@@ -1291,10 +1320,12 @@ class NotaFiscalService
 
     private function log(?int $nfId, string $servico, int $ambiente, array $res): void
     {
+        $eid = $this->emitenteId ?? 1;
         $this->pdo->prepare(
-            'INSERT INTO nota_fiscal_logs (nota_fiscal_id, servico, ambiente, endpoint, http_code, cstat, xmotivo, tempo_ms, request_xml, response_xml)
-             VALUES (?,?,?,?,?,?,?,?,?,?)'
+            'INSERT INTO nota_fiscal_logs (emitente_id, nota_fiscal_id, servico, ambiente, endpoint, http_code, cstat, xmotivo, tempo_ms, request_xml, response_xml)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?)'
         )->execute([
+            $eid,
             $nfId,
             $servico,
             $ambiente,

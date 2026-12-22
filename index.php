@@ -18,6 +18,7 @@ spl_autoload_register(static function (string $class): void {
     }
 });
 
+use NotaFiscal\Core\Auth;
 use NotaFiscal\Core\Database;
 use NotaFiscal\Core\Response;
 use NotaFiscal\Core\Validator;
@@ -44,6 +45,13 @@ if (is_file($vendorAutoload)) {
 // Download direto de PDF (DANFE via Dompdf)
 if (isset($_GET['pdf'])) {
     try {
+        $authUser = Auth::user();
+        if (!$authUser) {
+            http_response_code(401);
+            echo 'Não autenticado. Faça login no sistema.';
+            exit;
+        }
+        $nfService->setEmitenteId((int) $authUser['emitente_id']);
         if (!class_exists(\Dompdf\Dompdf::class)) {
             throw new RuntimeException('Biblioteca Dompdf não encontrada em vendor/.');
         }
@@ -78,6 +86,13 @@ if (isset($_GET['pdf'])) {
 // Download de XML autorizado/assinado
 if (isset($_GET['xml'])) {
     try {
+        $authUser = Auth::user();
+        if (!$authUser) {
+            http_response_code(401);
+            echo 'Não autenticado. Faça login no sistema.';
+            exit;
+        }
+        $nfService->setEmitenteId((int) $authUser['emitente_id']);
         $nf = $nfService->getNotaById((int) $_GET['xml']);
         $xml = $nf['xml_autorizado'] ?: ($nf['xml_assinado'] ?: $nf['xml_gerado']);
         if (!$xml) {
@@ -97,6 +112,13 @@ if (isset($_GET['xml'])) {
 // Visualização DANFE (HTML imprimível)
 if (isset($_GET['danfe'])) {
     try {
+        $authUser = Auth::user();
+        if (!$authUser) {
+            http_response_code(401);
+            echo 'Não autenticado. Faça login no sistema.';
+            exit;
+        }
+        $nfService->setEmitenteId((int) $authUser['emitente_id']);
         $nf = $nfService->getNotaById((int) $_GET['danfe']);
         $emitente = $pdo->query('SELECT * FROM emitentes WHERE id = ' . (int) $nf['emitente_id'])->fetch();
         $cliente = $nf['cliente_id']
@@ -123,20 +145,51 @@ if (isset($_GET['api'])) {
     }
 
     try {
+        $publicActions = ['login', 'logout', 'me'];
+        $eid = 0;
+        if (!in_array($action, $publicActions, true)) {
+            $authUser = Auth::user();
+            if (!$authUser) {
+                Response::error('Sessão expirada ou não autenticada. Faça login novamente.', 401);
+            }
+            $eid = (int) $authUser['emitente_id'];
+            $nfService->setEmitenteId($eid);
+        }
+
         switch ($action) {
+            case 'login':
+                $email = (string) ($body['email'] ?? '');
+                $senha = (string) ($body['senha'] ?? '');
+                $user = Auth::attempt($pdo, $email, $senha);
+                if (!$user) {
+                    Response::error('E-mail ou senha inválidos.', 401);
+                }
+                Response::ok(['user' => $user], 'Login realizado com sucesso.');
+
+            case 'logout':
+                Auth::logout();
+                Response::ok([], 'Sessão encerrada.');
+
+            case 'me':
+                $user = Auth::user();
+                Response::ok(['authenticated' => $user !== null, 'user' => $user]);
+
             case 'dashboard':
                 $emitente = $nfService->getEmitente();
+                unset($emitente['certificado_senha']);
+                $eid = (int) $emitente['id'];
                 $stats = [
-                    'clientes' => (int) $pdo->query('SELECT COUNT(*) FROM clientes WHERE ativo = 1')->fetchColumn(),
-                    'produtos' => (int) $pdo->query('SELECT COUNT(*) FROM produtos WHERE ativo = 1')->fetchColumn(),
-                    'vendas_abertas' => (int) $pdo->query("SELECT COUNT(*) FROM vendas WHERE status = 'aberta'")->fetchColumn(),
-                    'notas_autorizadas' => (int) $pdo->query("SELECT COUNT(*) FROM notas_fiscais WHERE status = 'autorizada'")->fetchColumn(),
-                    'total_faturado' => (float) $pdo->query("SELECT COALESCE(SUM(valor_total),0) FROM notas_fiscais WHERE status = 'autorizada'")->fetchColumn(),
+                    'clientes' => (int) $pdo->query("SELECT COUNT(*) FROM clientes WHERE ativo = 1 AND emitente_id = {$eid}")->fetchColumn(),
+                    'produtos' => (int) $pdo->query("SELECT COUNT(*) FROM produtos WHERE ativo = 1 AND emitente_id = {$eid}")->fetchColumn(),
+                    'vendas_abertas' => (int) $pdo->query("SELECT COUNT(*) FROM vendas WHERE status = 'aberta' AND emitente_id = {$eid}")->fetchColumn(),
+                    'notas_autorizadas' => (int) $pdo->query("SELECT COUNT(*) FROM notas_fiscais WHERE status = 'autorizada' AND emitente_id = {$eid}")->fetchColumn(),
+                    'total_faturado' => (float) $pdo->query("SELECT COALESCE(SUM(valor_total),0) FROM notas_fiscais WHERE status = 'autorizada' AND emitente_id = {$eid}")->fetchColumn(),
                 ];
                 $ultimasNotas = $pdo->query(
-                    'SELECT n.id, n.modelo, n.serie, n.numero, n.chave_acesso, n.status, n.valor_total, n.cstat, n.xmotivo, n.data_emissao, c.nome_razao AS cliente_nome
+                    "SELECT n.id, n.modelo, n.serie, n.numero, n.chave_acesso, n.status, n.valor_total, n.cstat, n.xmotivo, n.data_emissao, c.nome_razao AS cliente_nome
                      FROM notas_fiscais n LEFT JOIN clientes c ON c.id = n.cliente_id
-                     ORDER BY n.id DESC LIMIT 6'
+                     WHERE n.emitente_id = {$eid}
+                     ORDER BY n.id DESC LIMIT 6"
                 )->fetchAll();
                 Response::ok([
                     'emitente' => $emitente,
@@ -147,7 +200,9 @@ if (isset($_GET['api'])) {
                 ]);
 
             case 'emitente':
-                Response::ok($nfService->getEmitente());
+                $emitSafe = $nfService->getEmitente();
+                unset($emitSafe['certificado_senha']);
+                Response::ok($emitSafe);
 
             case 'emitente_save':
                 $emit = $nfService->getEmitente();
@@ -187,7 +242,9 @@ if (isset($_GET['api'])) {
                     trim((string) ($body['csc'] ?? '')),
                     $emit['id'],
                 ]);
-                Response::ok($nfService->getEmitente(), 'Configurações do emitente salvas.');
+                $emitSafe = $nfService->getEmitente();
+                unset($emitSafe['certificado_senha']);
+                Response::ok($emitSafe, 'Configurações do emitente salvas.');
 
             case 'cert_upload':
                 if (empty($_FILES['pfx']) || $_FILES['pfx']['error'] !== UPLOAD_ERR_OK) {
@@ -198,7 +255,8 @@ if (isset($_GET['api'])) {
                 if (!is_dir($dir)) {
                     mkdir($dir, 0755, true);
                 }
-                $filename = 'cert_a1_' . time() . '.pfx';
+                $emit = $nfService->getEmitente();
+                $filename = 'emitente_' . (int) $emit['id'] . '.pfx';
                 $dest = $dir . DIRECTORY_SEPARATOR . $filename;
                 if (!move_uploaded_file($_FILES['pfx']['tmp_name'], $dest)) {
                     Response::error('Falha ao salvar arquivo do certificado.');
@@ -209,18 +267,36 @@ if (isset($_GET['api'])) {
                     @unlink($dest);
                     Response::error($e->getMessage());
                 }
-                $emit = $nfService->getEmitente();
+                $senhaEnc = \NotaFiscal\Core\Crypto::encrypt($senha);
+                $health = $cert->getHealthStatus((string) ($emit['cnpj'] ?? ''));
                 $pdo->prepare('UPDATE emitentes SET certificado_arquivo=?, certificado_senha=?, certificado_validade=?, certificado_titular=? WHERE id=?')
-                    ->execute([$filename, $senha, $cert->getValidTo(), $cert->getSubjectCn(), $emit['id']]);
+                    ->execute([$filename, $senhaEnc, $cert->getValidTo(), $cert->getSubjectCn(), $emit['id']]);
                 Response::ok([
                     'titular' => $cert->getSubjectCn(),
                     'validade' => $cert->getValidTo(),
                     'expirado' => $cert->isExpired(),
+                    'health' => $health,
                 ], 'Certificado A1 validado e salvo com sucesso.');
 
+            case 'cert_remove':
+                $emit = $nfService->getEmitente();
+                $oldFile = (string) ($emit['certificado_arquivo'] ?? '');
+                if ($oldFile !== '') {
+                    $oldPath = $config['paths']['certs'] . DIRECTORY_SEPARATOR . basename($oldFile);
+                    if (is_file($oldPath)) {
+                        @unlink($oldPath);
+                    }
+                }
+                $pdo->prepare('UPDATE emitentes SET certificado_arquivo=NULL, certificado_senha=NULL, certificado_validade=NULL, certificado_titular=NULL, modo_simulacao=1 WHERE id=?')
+                    ->execute([$eid]);
+                $emitSafe = $nfService->getEmitente();
+                unset($emitSafe['certificado_senha']);
+                Response::ok($emitSafe, 'Certificado removido. Sistema retornou para o modo Simulador Local.');
+
             case 'clientes':
-                $rows = $pdo->query('SELECT * FROM clientes WHERE ativo = 1 ORDER BY id DESC')->fetchAll();
-                Response::ok($rows);
+                $stmt = $pdo->prepare('SELECT * FROM clientes WHERE ativo = 1 AND emitente_id = ? ORDER BY id DESC');
+                $stmt->execute([$eid]);
+                Response::ok($stmt->fetchAll());
 
             case 'cliente_save':
                 $doc = Validator::onlyDigits($body['cpf_cnpj'] ?? '');
@@ -230,7 +306,7 @@ if (isset($_GET['api'])) {
                 $id = (int) ($body['id'] ?? 0);
                 if ($id > 0) {
                     $pdo->prepare(
-                        'UPDATE clientes SET tipo_pessoa=?, cpf_cnpj=?, nome_razao=?, ie=?, ind_ie_dest=?, email=?, telefone=?, cep=?, logradouro=?, numero=?, bairro=?, codigo_municipio_ibge=?, municipio=?, uf=? WHERE id=?'
+                        'UPDATE clientes SET tipo_pessoa=?, cpf_cnpj=?, nome_razao=?, ie=?, ind_ie_dest=?, email=?, telefone=?, cep=?, logradouro=?, numero=?, bairro=?, codigo_municipio_ibge=?, municipio=?, uf=? WHERE id=? AND emitente_id=?'
                     )->execute([
                         strlen($doc) === 14 ? 'J' : 'F', $doc, trim((string) $body['nome_razao']),
                         Validator::onlyDigits($body['ie'] ?? '') ?: null, (int) ($body['ind_ie_dest'] ?? 9),
@@ -238,14 +314,14 @@ if (isset($_GET['api'])) {
                         Validator::onlyDigits($body['cep'] ?? '77001002'), trim((string) ($body['logradouro'] ?? '')),
                         trim((string) ($body['numero'] ?? 'S/N')), trim((string) ($body['bairro'] ?? '')),
                         Validator::onlyDigits($body['codigo_municipio_ibge'] ?? '1721000'),
-                        trim((string) ($body['municipio'] ?? 'Palmas')), strtoupper(trim((string) ($body['uf'] ?? 'TO'))), $id,
+                        trim((string) ($body['municipio'] ?? 'Palmas')), strtoupper(trim((string) ($body['uf'] ?? 'TO'))), $id, $eid,
                     ]);
                 } else {
                     $pdo->prepare(
-                        'INSERT INTO clientes (tipo_pessoa, cpf_cnpj, nome_razao, ie, ind_ie_dest, email, telefone, cep, logradouro, numero, bairro, codigo_municipio_ibge, municipio, uf)
-                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+                        'INSERT INTO clientes (emitente_id, tipo_pessoa, cpf_cnpj, nome_razao, ie, ind_ie_dest, email, telefone, cep, logradouro, numero, bairro, codigo_municipio_ibge, municipio, uf)
+                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
                     )->execute([
-                        strlen($doc) === 14 ? 'J' : 'F', $doc, trim((string) $body['nome_razao']),
+                        $eid, strlen($doc) === 14 ? 'J' : 'F', $doc, trim((string) $body['nome_razao']),
                         Validator::onlyDigits($body['ie'] ?? '') ?: null, (int) ($body['ind_ie_dest'] ?? 9),
                         trim((string) ($body['email'] ?? '')) ?: null, Validator::onlyDigits($body['telefone'] ?? '') ?: null,
                         Validator::onlyDigits($body['cep'] ?? '77001002'), trim((string) ($body['logradouro'] ?? '')),
@@ -257,12 +333,13 @@ if (isset($_GET['api'])) {
                 Response::ok(null, 'Cliente salvo com sucesso.');
 
             case 'cliente_delete':
-                $pdo->prepare('UPDATE clientes SET ativo = 0 WHERE id = ?')->execute([(int) ($body['id'] ?? 0)]);
+                $pdo->prepare('UPDATE clientes SET ativo = 0 WHERE id = ? AND emitente_id = ?')->execute([(int) ($body['id'] ?? 0), $eid]);
                 Response::ok(null, 'Cliente removido.');
 
             case 'produtos':
-                $rows = $pdo->query('SELECT * FROM produtos WHERE ativo = 1 ORDER BY id DESC')->fetchAll();
-                Response::ok($rows);
+                $stmt = $pdo->prepare('SELECT * FROM produtos WHERE ativo = 1 AND emitente_id = ? ORDER BY id DESC');
+                $stmt->execute([$eid]);
+                Response::ok($stmt->fetchAll());
 
             case 'produto_save':
                 $ncm = Validator::onlyDigits($body['ncm'] ?? '');
@@ -272,7 +349,7 @@ if (isset($_GET['api'])) {
                 $id = (int) ($body['id'] ?? 0);
                 if ($id > 0) {
                     $pdo->prepare(
-                        'UPDATE produtos SET codigo=?, ean=?, descricao=?, ncm=?, cest=?, cfop_padrao=?, cfop_interestadual=?, unidade=?, valor_unitario=?, origem=?, csosn=?, cst_icms=?, aliq_icms=?, cst_ibscbs=?, cclasstrib=?, aliq_ibs_uf=?, aliq_ibs_mun=?, aliq_cbs=?, aliq_is=?, estoque_atual=? WHERE id=?'
+                        'UPDATE produtos SET codigo=?, ean=?, descricao=?, ncm=?, cest=?, cfop_padrao=?, cfop_interestadual=?, unidade=?, valor_unitario=?, origem=?, csosn=?, cst_icms=?, aliq_icms=?, cst_ibscbs=?, cclasstrib=?, aliq_ibs_uf=?, aliq_ibs_mun=?, aliq_cbs=?, aliq_is=?, estoque_atual=? WHERE id=? AND emitente_id=?'
                     )->execute([
                         trim((string) $body['codigo']), trim((string) ($body['ean'] ?? 'SEM GTIN')) ?: 'SEM GTIN',
                         trim((string) $body['descricao']), $ncm, Validator::onlyDigits($body['cest'] ?? '') ?: null,
@@ -283,14 +360,14 @@ if (isset($_GET['api'])) {
                         trim((string) ($body['cst_ibscbs'] ?? '000')), trim((string) ($body['cclasstrib'] ?? '000001')),
                         (float) ($body['aliq_ibs_uf'] ?? 0.10), (float) ($body['aliq_ibs_mun'] ?? 0.00),
                         (float) ($body['aliq_cbs'] ?? 0.90), (float) ($body['aliq_is'] ?? 0.00),
-                        (float) ($body['estoque_atual'] ?? 0), $id,
+                        (float) ($body['estoque_atual'] ?? 0), $id, $eid,
                     ]);
                 } else {
                     $pdo->prepare(
-                        'INSERT INTO produtos (codigo, ean, descricao, ncm, cest, cfop_padrao, cfop_interestadual, unidade, valor_unitario, origem, csosn, cst_icms, aliq_icms, cst_ibscbs, cclasstrib, aliq_ibs_uf, aliq_ibs_mun, aliq_cbs, aliq_is, estoque_atual)
-                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+                        'INSERT INTO produtos (emitente_id, codigo, ean, descricao, ncm, cest, cfop_padrao, cfop_interestadual, unidade, valor_unitario, origem, csosn, cst_icms, aliq_icms, cst_ibscbs, cclasstrib, aliq_ibs_uf, aliq_ibs_mun, aliq_cbs, aliq_is, estoque_atual)
+                         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
                     )->execute([
-                        trim((string) $body['codigo']), trim((string) ($body['ean'] ?? 'SEM GTIN')) ?: 'SEM GTIN',
+                        $eid, trim((string) $body['codigo']), trim((string) ($body['ean'] ?? 'SEM GTIN')) ?: 'SEM GTIN',
                         trim((string) $body['descricao']), $ncm, Validator::onlyDigits($body['cest'] ?? '') ?: null,
                         Validator::onlyDigits($body['cfop_padrao'] ?? '5102'), Validator::onlyDigits($body['cfop_interestadual'] ?? '6102'),
                         strtoupper(trim((string) ($body['unidade'] ?? 'UN'))), (float) ($body['valor_unitario'] ?? 0),
@@ -305,17 +382,19 @@ if (isset($_GET['api'])) {
                 Response::ok(null, 'Produto salvo com sucesso.');
 
             case 'produto_delete':
-                $pdo->prepare('UPDATE produtos SET ativo = 0 WHERE id = ?')->execute([(int) ($body['id'] ?? 0)]);
+                $pdo->prepare('UPDATE produtos SET ativo = 0 WHERE id = ? AND emitente_id = ?')->execute([(int) ($body['id'] ?? 0), $eid]);
                 Response::ok(null, 'Produto removido.');
 
             case 'vendas':
-                $rows = $pdo->query(
+                $stmt = $pdo->prepare(
                     'SELECT v.*, c.nome_razao AS cliente_nome,
                             (SELECT COUNT(*) FROM venda_itens vi WHERE vi.venda_id = v.id) AS qtd_itens
                      FROM vendas v LEFT JOIN clientes c ON c.id = v.cliente_id
+                     WHERE v.emitente_id = ?
                      ORDER BY v.id DESC'
-                )->fetchAll();
-                Response::ok($rows);
+                );
+                $stmt->execute([$eid]);
+                Response::ok($stmt->fetchAll());
 
             case 'venda_save':
                 $itens = $body['itens'] ?? [];
@@ -344,9 +423,10 @@ if (isset($_GET['api'])) {
 
                 $pdo->beginTransaction();
                 $pdo->prepare(
-                    'INSERT INTO vendas (numero_pedido, cliente_id, forma_pagamento, subtotal, desconto, frete, total, observacoes)
-                     VALUES (?,?,?,?,?,?,?,?)'
+                    'INSERT INTO vendas (emitente_id, numero_pedido, cliente_id, forma_pagamento, subtotal, desconto, frete, total, observacoes)
+                     VALUES (?,?,?,?,?,?,?,?,?)'
                 )->execute([
+                    $eid,
                     $numPed,
                     !empty($body['cliente_id']) ? (int) $body['cliente_id'] : null,
                     (string) ($body['forma_pagamento'] ?? '01'),
@@ -362,14 +442,16 @@ if (isset($_GET['api'])) {
                 Response::ok(['id' => $vendaId, 'numero_pedido' => $numPed], 'Venda criada com sucesso.');
 
             case 'notas':
-                $rows = $pdo->query(
+                $stmt = $pdo->prepare(
                     'SELECT n.id, n.venda_id, n.modelo, n.serie, n.numero, n.chave_acesso, n.natureza_operacao,
                             n.ambiente, n.status, n.protocolo, n.cstat, n.xmotivo, n.valor_total,
                             n.data_emissao, n.data_autorizacao, c.nome_razao AS cliente_nome
                      FROM notas_fiscais n LEFT JOIN clientes c ON c.id = n.cliente_id
+                     WHERE n.emitente_id = ?
                      ORDER BY n.id DESC'
-                )->fetchAll();
-                Response::ok($rows);
+                );
+                $stmt->execute([$eid]);
+                Response::ok($stmt->fetchAll());
 
             case 'nota_emitir':
                 $res = $nfService->emitirDaVenda(
@@ -559,10 +641,10 @@ if (isset($_GET['api'])) {
 
                 // 1. Busca em produtos já cadastrados no banco local
                 $stmtP = $pdo->prepare(
-                    'SELECT codigo, ean, descricao, ncm, cest FROM produtos WHERE ativo = 1 AND (LOWER(descricao) LIKE ? OR ncm LIKE ? OR cest LIKE ? OR ean = ?) LIMIT 1'
+                    'SELECT codigo, ean, descricao, ncm, cest FROM produtos WHERE ativo = 1 AND emitente_id = ? AND (LOWER(descricao) LIKE ? OR ncm LIKE ? OR cest LIKE ? OR ean = ?) LIMIT 1'
                 );
                 $like = '%' . $q . '%';
-                $stmtP->execute([$like, $qDigits !== '' ? $qDigits . '%' : '__NONE__', $qDigits !== '' ? $qDigits . '%' : '__NONE__', $qDigits !== '' ? $qDigits : '__NONE__']);
+                $stmtP->execute([$eid, $like, $qDigits !== '' ? $qDigits . '%' : '__NONE__', $qDigits !== '' ? $qDigits . '%' : '__NONE__', $qDigits !== '' ? $qDigits : '__NONE__']);
                 $prodDb = $stmtP->fetch() ?: null;
 
                 // 2. Busca na tabela NCM oficial
@@ -612,8 +694,9 @@ if (isset($_GET['api'])) {
                 ], 'Busca fiscal unificada concluída.');
 
             case 'logs':
-                $rows = $pdo->query('SELECT id, nota_fiscal_id, servico, ambiente, endpoint, http_code, cstat, xmotivo, tempo_ms, created_at FROM nota_fiscal_logs ORDER BY id DESC LIMIT 50')->fetchAll();
-                Response::ok($rows);
+                $stmt = $pdo->prepare('SELECT id, nota_fiscal_id, servico, ambiente, endpoint, http_code, cstat, xmotivo, tempo_ms, created_at FROM nota_fiscal_logs WHERE emitente_id = ? ORDER BY id DESC LIMIT 50');
+                $stmt->execute([$eid]);
+                Response::ok($stmt->fetchAll());
 
             case 'cnpj_lookup':
                 $cnpj = Validator::onlyDigits((string) ($_GET['cnpj'] ?? $body['cnpj'] ?? ''));

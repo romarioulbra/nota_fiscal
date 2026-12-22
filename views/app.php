@@ -4,9 +4,36 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Comercial & NF-e Tocantins (SEFAZ-TO)</title>
-    <link rel="stylesheet" href="public/css/app.css">
+    <link rel="stylesheet" href="public/css/app.css?v=<?= (int) @filemtime(__DIR__ . '/../public/css/app.css') ?>">
 </head>
 <body class="bg-slate-100/80 text-slate-900 min-h-screen flex antialiased">
+
+    <!-- Login Overlay -->
+    <div id="login-overlay" class="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 p-7 space-y-5">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center font-extrabold text-white shadow-md">TO</div>
+                <div>
+                    <h2 class="text-lg font-bold text-slate-900 leading-tight">Comercial &amp; NF-e Tocantins</h2>
+                    <p class="text-xs text-slate-500">Acesso isolado por empresa (SEFAZ-TO / SVRS)</p>
+                </div>
+            </div>
+            <div id="login-error" class="hidden px-3.5 py-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium"></div>
+            <form id="form-login" method="post" onsubmit="return false;" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">E-mail</label>
+                    <input type="email" name="email" required autocomplete="username" placeholder="admin@local" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Senha</label>
+                    <input type="password" name="senha" required autocomplete="current-password" placeholder="••••••" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <button type="submit" id="btn-login-submit" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 cursor-pointer transition shadow-sm">
+                    Entrar no Sistema
+                </button>
+            </form>
+        </div>
+    </div>
 
     <!-- Sidebar -->
     <aside class="w-64 bg-slate-950 text-slate-100 flex flex-col shrink-0 shadow-xl">
@@ -49,9 +76,18 @@
                 <span>Logs SEFAZ-TO</span>
             </button>
         </nav>
-        <div class="p-4 border-t border-slate-800/80 bg-slate-900/60 text-[11px] text-slate-400 space-y-0.5">
-            <div>Banco: <span class="text-slate-200 font-mono">comercio_nfe</span></div>
-            <div>UF Autorizadora: <span class="text-slate-200">TO (cUF 17 / SVRS)</span></div>
+        <div class="p-4 border-t border-slate-800/80 bg-slate-900/60 text-[11px] text-slate-400 space-y-2">
+            <div id="sidebar-user-box" class="hidden pb-2 border-b border-slate-800 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <div id="sidebar-user-name" class="text-xs font-semibold text-slate-100 truncate"></div>
+                    <div id="sidebar-user-email" class="text-[10px] text-slate-400 truncate"></div>
+                </div>
+                <button id="btn-logout" type="button" class="shrink-0 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-red-600 text-slate-200 text-[10px] font-semibold cursor-pointer transition">Sair</button>
+            </div>
+            <div class="space-y-0.5">
+                <div>Banco: <span class="text-slate-200 font-mono">comercio_nfe</span></div>
+                <div>UF Autorizadora: <span class="text-slate-200">TO (cUF 17 / SVRS)</span></div>
+            </div>
         </div>
     </aside>
 
@@ -521,7 +557,10 @@
                 </div>
 
                 <div class="bg-white rounded-xl border border-slate-200 p-5">
-                    <h3 class="font-semibold text-sm mb-2">Certificado Digital A1 (.pfx / .p12)</h3>
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                        <h3 class="font-semibold text-sm">Certificado Digital A1 (.pfx / .p12)</h3>
+                        <button id="btn-remove-cert" type="button" class="hidden px-3 py-1 rounded-lg bg-red-50 text-red-700 border border-red-200 text-xs font-semibold hover:bg-red-100 cursor-pointer">Remover Certificado</button>
+                    </div>
                     <p id="cert-status-info" class="text-xs text-slate-600 mb-3">Nenhum certificado enviado.</p>
                     <form id="form-cert" class="flex flex-wrap items-center gap-3 text-sm">
                         <input type="file" name="pfx" accept=".pfx,.p12" required class="text-xs">
@@ -556,6 +595,6 @@
         </main>
     </div>
 
-    <script src="public/js/app.js"></script>
+    <script src="public/js/app.js?v=<?= (int) @filemtime(__DIR__ . '/../public/js/app.js') ?>"></script>
 </body>
 </html>

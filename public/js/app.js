@@ -2,7 +2,39 @@ const state = {
     emitente: null,
     clientes: [],
     produtos: [],
+    user: null,
 };
+
+function showLogin(msg = '') {
+    state.user = null;
+    const overlay = document.getElementById('login-overlay');
+    const errBox = document.getElementById('login-error');
+    const userBox = document.getElementById('sidebar-user-box');
+    if (overlay) overlay.classList.remove('hidden');
+    if (userBox) userBox.classList.add('hidden');
+    if (errBox) {
+        if (msg) {
+            errBox.textContent = msg;
+            errBox.classList.remove('hidden');
+        } else {
+            errBox.classList.add('hidden');
+        }
+    }
+}
+
+function hideLogin(user) {
+    state.user = user;
+    const overlay = document.getElementById('login-overlay');
+    const errBox = document.getElementById('login-error');
+    const userBox = document.getElementById('sidebar-user-box');
+    if (overlay) overlay.classList.add('hidden');
+    if (errBox) errBox.classList.add('hidden');
+    if (userBox && user) {
+        document.getElementById('sidebar-user-name').textContent = user.nome || 'Usuário';
+        document.getElementById('sidebar-user-email').textContent = `${user.email || ''} • #${user.emitente_id || ''}`;
+        userBox.classList.remove('hidden');
+    }
+}
 
 const fmtMoney = (v) =>
     Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -30,6 +62,10 @@ async function api(action, body = null) {
         : { method: 'GET' };
     const res = await fetch(`?api=${encodeURIComponent(action)}`, opts);
     const data = await res.json();
+    if (res.status === 401 && action !== 'login') {
+        showLogin(data.error || 'Sessão expirada. Faça login novamente.');
+        throw new Error(data.error || 'Não autenticado');
+    }
     if (!res.ok || !data.ok) {
         throw new Error(data.error || 'Erro na requisição');
     }
@@ -407,6 +443,10 @@ async function loadConfig() {
     document.getElementById('cert-status-info').textContent = data.certificado_arquivo
         ? `Certificado ativo: ${data.certificado_titular || data.certificado_arquivo} (Validade: ${data.certificado_validade || '-'})`
         : 'Nenhum certificado A1 (.pfx) enviado ainda. Enquanto isso, o Simulador Local permite testar todo o fluxo.';
+    const btnRemoveCert = document.getElementById('btn-remove-cert');
+    if (btnRemoveCert) {
+        btnRemoveCert.classList.toggle('hidden', !data.certificado_arquivo);
+    }
 }
 
 async function loadLogs() {
@@ -515,8 +555,16 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const r = await fetch('?api=cert_upload', { method: 'POST', body: fd });
             const res = await r.json();
+            if (r.status === 401) {
+                showLogin(res.error || 'Sessão expirada.');
+                return;
+            }
             if (!res.ok) throw new Error(res.error);
-            toast(res.message);
+            if (res.data && res.data.health && Array.isArray(res.data.health.warnings) && res.data.health.warnings.length) {
+                toast(res.message + ' Atenção: ' + res.data.health.warnings.join(' '), 'warn');
+            } else {
+                toast(res.message);
+            }
             e.target.reset();
             loadConfig();
         } catch (err) {
@@ -892,5 +940,70 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    loadDashboard();
+    const formLogin = document.getElementById('form-login');
+    if (formLogin) {
+        formLogin.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('btn-login-submit');
+            const errBox = document.getElementById('login-error');
+            const payload = Object.fromEntries(new FormData(formLogin).entries());
+            try {
+                if (btn) btn.disabled = true;
+                if (errBox) errBox.classList.add('hidden');
+                const res = await api('login', payload);
+                formLogin.reset();
+                hideLogin(res.data.user);
+                toast(res.message || 'Login realizado!');
+                switchTab('dashboard');
+            } catch (err) {
+                if (errBox) {
+                    errBox.textContent = err.message;
+                    errBox.classList.remove('hidden');
+                }
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+    }
+
+    const btnLogout = document.getElementById('btn-logout');
+    if (btnLogout) {
+        btnLogout.addEventListener('click', async () => {
+            try {
+                await api('logout');
+            } catch (_) {
+                // ignore
+            }
+            showLogin();
+            toast('Sessão encerrada.', 'warn');
+        });
+    }
+
+    const btnRemoveCert = document.getElementById('btn-remove-cert');
+    if (btnRemoveCert) {
+        btnRemoveCert.addEventListener('click', async () => {
+            if (!confirm('Remover o certificado A1 atual e voltar ao Simulador Local?')) return;
+            try {
+                const res = await api('cert_remove', {});
+                toast(res.message);
+                loadConfig();
+            } catch (err) {
+                toast(err.message, 'error');
+            }
+        });
+    }
+
+    (async () => {
+        try {
+            const res = await api('me');
+            if (res.data && res.data.authenticated && res.data.user) {
+                hideLogin(res.data.user);
+                loadDashboard();
+            } else {
+                showLogin();
+            }
+        } catch (_) {
+            showLogin();
+        }
+    })();
 });
